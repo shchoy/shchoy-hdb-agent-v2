@@ -30,8 +30,8 @@ function recording(method: "get" | "patch", reply: () => Response) {
   return seen;
 }
 
-/** An officer's settings as plg-api holds them: the theme (#123) and the conversation's text (#124). */
-const SAVED = { theme: "dark", chat_text_size: 125, chat_font: "serif" };
+/** An officer's settings as plg-api holds them: the theme (#123), the conversation's text (#124), the colour scheme (#125). */
+const SAVED = { theme: "dark", chat_text_size: 125, chat_font: "serif", color_scheme: "teal" };
 
 describe("GET /api/settings: the background check (#123)", () => {
   it("returns the officer's settings from plg-api and rewrites the httpOnly cookie copy", async () => {
@@ -64,19 +64,21 @@ describe("GET /api/settings: the background check (#123)", () => {
 
 describe("PATCH /api/settings: a save (#123)", () => {
   it("passes on only the settings named and rewrites the cookie copy with plg-api's reply", async () => {
-    const after = { ...SAVED, chat_text_size: 150 };
+    const after = { ...SAVED, chat_text_size: 150, color_scheme: "graphite" };
     const seen = recording("patch", () => HttpResponse.json(after));
 
-    const response = await PATCH(request("PATCH", signedIn, { chat_text_size: 150 }));
+    const response = await PATCH(request("PATCH", signedIn, { chat_text_size: 150, color_scheme: "graphite" }));
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(after);
-    expect(seen).toEqual([{ user: "S05", body: { chat_text_size: 150 } }]);
+    expect(seen).toEqual([{ user: "S05", body: { chat_text_size: 150, color_scheme: "graphite" } }]);
     expect(JSON.parse(setCookie(response, "plg_settings")!.value)).toEqual(after);
   });
 
-  it("keeps the cookie copy to the values offered: an unknown one is copied as its default (#124)", async () => {
-    recording("patch", () => HttpResponse.json({ theme: "dark", chat_text_size: 175, chat_font: "fancy" }));
+  it("keeps the cookie copy to the values offered: an unknown one is copied as its default (#124, #125)", async () => {
+    recording("patch", () =>
+      HttpResponse.json({ theme: "dark", chat_text_size: 175, chat_font: "fancy", color_scheme: "sepia" }),
+    );
 
     const response = await PATCH(request("PATCH", signedIn, { theme: "dark" }));
 
@@ -84,6 +86,7 @@ describe("PATCH /api/settings: a save (#123)", () => {
       theme: "dark",
       chat_text_size: 100,
       chat_font: "hanken",
+      color_scheme: "orange",
     });
   });
 

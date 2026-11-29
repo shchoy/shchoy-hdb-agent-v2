@@ -1,22 +1,43 @@
 /*
  * Design tokens (HDB-inspired). Screens' styles use only these: no hard-coded colours.
- * Teal for main actions, text links and focus; HDB red only for badges, alerts and destructive actions;
- * Bootstrap greys as on hdb.gov.sg.
+ * The colour scheme's primary colour (Orange by default, #125) for main actions, the current item, text links and
+ * focus; HDB red only for badges, alerts and destructive actions, green for success, amber for warnings, in every
+ * scheme; Bootstrap greys as on hdb.gov.sg.
  *
  * Every colour role has a light and a dark value (light-dark(), picked by color-scheme). The app follows the OS
  * (prefers-color-scheme) unless the officer chose Light or Dark on Settings: the server renders that choice on
- * <html data-theme>, so the first paint is already right. In both themes every text role meets WCAG 2.1 AA (4.5:1) on
- * every background role, and borders/focus 3:1 (tokens.test.ts). Teal and red are lightened on dark surfaces.
+ * <html data-theme>, and their colour scheme on <html data-color-scheme>, so the first paint is already right. In
+ * every scheme and both themes every text role meets WCAG 2.1 AA (4.5:1) on every background role, and borders/focus
+ * 3:1 (tokens.test.ts). The schemes' colours and red are lightened on dark surfaces.
  */
 :root {
   color-scheme: light dark;
 
-  /* Palette: light */
+  /* Palette: light (the schemes' colours first, #125) */
+  --orange-50: #fff5e6;
+  --orange-100: #ffe3bf;
+  --orange-500: #ff9900;
+  --orange-600: #e68a00;
+  --orange-700: #a64d00;
+  --orange-800: #853d00;
+  --navy-900: #232f3e;
   --teal-50: #eff8fa;
   --teal-100: #cee6e7;
   --teal-600: #0c8188;
   --teal-700: #0a676d;
   --teal-800: #085054;
+  --blue-50: #eef4fc;
+  --blue-100: #d3e2f8;
+  --blue-700: #1d5fbf;
+  --blue-800: #174c99;
+  --violet-50: #f5f1fc;
+  --violet-100: #e3d9f7;
+  --violet-700: #6d3fc0;
+  --violet-800: #57319c;
+  --graphite-50: #f1f3f6;
+  --graphite-100: #dde2e9;
+  --graphite-700: #3d4a5c;
+  --graphite-800: #2b3542;
   --red-50: #fdecec;
   --red-600: #c3141e;
   --red-700: #9c1018;
@@ -35,7 +56,7 @@
   --gray-800: #343a40;
   --gray-900: #212529;
 
-  /* Palette: dark (surfaces darkest first; teal, red, green and amber tuned to read on them) */
+  /* Palette: dark (surfaces darkest first; the schemes' colours, red, green and amber tuned to read on them) */
   --dark-bg: #15181b;
   --dark-surface: #1c2024;
   --dark-surface-raised: #2a2f35;
@@ -48,6 +69,27 @@
   --dark-teal: #5cc4c9;
   --dark-teal-light: #8ad8db;
   --dark-on-teal: #0b1d1f;
+  --dark-orange-tint: #33240f;
+  --dark-orange-tint-strong: #4a3413;
+  --dark-orange: #ffad42;
+  --dark-orange-light: #ffc778;
+  --dark-orange-fill: #ffa833;
+  --dark-orange-fill-hover: #ffbd66;
+  --dark-blue-tint: #111f33;
+  --dark-blue-tint-strong: #1a3050;
+  --dark-blue: #7fadf5;
+  --dark-blue-light: #a8c8fa;
+  --dark-on-blue: #0b1730;
+  --dark-violet-tint: #1f1733;
+  --dark-violet-tint-strong: #2e2150;
+  --dark-violet: #b9a0f5;
+  --dark-violet-light: #d3c2fa;
+  --dark-on-violet: #1a1033;
+  --dark-graphite-tint: #1e242c;
+  --dark-graphite-tint-strong: #2c3541;
+  --dark-graphite: #a3b4cc;
+  --dark-graphite-light: #c5d1e0;
+  --dark-on-graphite: #151b23;
   --dark-red-bg: #3a1518;
   --dark-red: #ff8a8a;
   --dark-red-light: #ffb4b4;
@@ -67,12 +109,7 @@
   --color-border: light-dark(var(--gray-300), var(--dark-border));
   /* Borders that must stand out (form controls, chips): 3:1 non-text contrast. */
   --color-border-strong: light-dark(var(--gray-600), var(--dark-border-strong));
-  --color-primary: light-dark(var(--teal-700), var(--dark-teal));
-  --color-primary-hover: light-dark(var(--teal-800), var(--dark-teal-light));
-  --color-primary-tint: light-dark(var(--teal-50), var(--dark-teal-tint));
-  --color-primary-tint-strong: light-dark(var(--teal-100), var(--dark-teal-tint-strong));
-  --color-on-primary: light-dark(var(--gray-0), var(--dark-on-teal));
-  --color-focus: light-dark(var(--teal-700), var(--dark-teal));
+  /* The primary roles (--color-primary*, --color-on-primary, --color-focus) are the colour scheme's: see below. */
   --color-danger: light-dark(var(--red-600), var(--dark-red));
   --color-danger-strong: light-dark(var(--red-700), var(--dark-red-light));
   --color-danger-bg: light-dark(var(--red-50), var(--dark-red-bg));
@@ -127,6 +164,74 @@
   /* Layout */
   --sidebar-width: 17rem;
   --content-width: 60rem;
+}
+
+/*
+ * Colour schemes (#125): the officer's choice on Settings, on <html data-color-scheme> (not CSS's color-scheme: that
+ * is the Light / Dark theme). Each sets the primary roles and only those, so red, green and amber keep their meaning:
+ *   primary / primary-hover       the colour as text and lines: links, outlined buttons, borders, accents
+ *   primary-fill / -fill-hover    solid fills: the main button, the chosen segment; on-primary is the text on them
+ *   primary-tint / -tint-strong   backgrounds: the current item, a picked row, hovers
+ *   focus                         the focus ring
+ * Orange applies to :root too, so an officer who never chose (and the sign-in page) sees it; the other schemes' rules
+ * come after it (the same specificity), so on <html data-color-scheme="teal"> Teal's wins. Settings' swatches carry
+ * the attribute as well, each showing its own scheme. Custom properties defined here must not be read by :root's
+ * roles (they would be resolved once, at the root).
+ */
+:root,
+[data-color-scheme="orange"] {
+  --color-primary: light-dark(var(--orange-700), var(--dark-orange));
+  --color-primary-hover: light-dark(var(--orange-800), var(--dark-orange-light));
+  --color-primary-fill: light-dark(var(--orange-500), var(--dark-orange-fill));
+  --color-primary-fill-hover: light-dark(var(--orange-600), var(--dark-orange-fill-hover));
+  --color-on-primary: light-dark(var(--navy-900), var(--navy-900)); /* dark navy on the orange in both themes */
+  --color-primary-tint: light-dark(var(--orange-50), var(--dark-orange-tint));
+  --color-primary-tint-strong: light-dark(var(--orange-100), var(--dark-orange-tint-strong));
+  --color-focus: light-dark(var(--orange-700), var(--dark-orange));
+}
+
+[data-color-scheme="teal"] {
+  --color-primary: light-dark(var(--teal-700), var(--dark-teal));
+  --color-primary-hover: light-dark(var(--teal-800), var(--dark-teal-light));
+  --color-primary-fill: light-dark(var(--teal-700), var(--dark-teal));
+  --color-primary-fill-hover: light-dark(var(--teal-800), var(--dark-teal-light));
+  --color-on-primary: light-dark(var(--gray-0), var(--dark-on-teal));
+  --color-primary-tint: light-dark(var(--teal-50), var(--dark-teal-tint));
+  --color-primary-tint-strong: light-dark(var(--teal-100), var(--dark-teal-tint-strong));
+  --color-focus: light-dark(var(--teal-700), var(--dark-teal));
+}
+
+[data-color-scheme="blue"] {
+  --color-primary: light-dark(var(--blue-700), var(--dark-blue));
+  --color-primary-hover: light-dark(var(--blue-800), var(--dark-blue-light));
+  --color-primary-fill: light-dark(var(--blue-700), var(--dark-blue));
+  --color-primary-fill-hover: light-dark(var(--blue-800), var(--dark-blue-light));
+  --color-on-primary: light-dark(var(--gray-0), var(--dark-on-blue));
+  --color-primary-tint: light-dark(var(--blue-50), var(--dark-blue-tint));
+  --color-primary-tint-strong: light-dark(var(--blue-100), var(--dark-blue-tint-strong));
+  --color-focus: light-dark(var(--blue-700), var(--dark-blue));
+}
+
+[data-color-scheme="violet"] {
+  --color-primary: light-dark(var(--violet-700), var(--dark-violet));
+  --color-primary-hover: light-dark(var(--violet-800), var(--dark-violet-light));
+  --color-primary-fill: light-dark(var(--violet-700), var(--dark-violet));
+  --color-primary-fill-hover: light-dark(var(--violet-800), var(--dark-violet-light));
+  --color-on-primary: light-dark(var(--gray-0), var(--dark-on-violet));
+  --color-primary-tint: light-dark(var(--violet-50), var(--dark-violet-tint));
+  --color-primary-tint-strong: light-dark(var(--violet-100), var(--dark-violet-tint-strong));
+  --color-focus: light-dark(var(--violet-700), var(--dark-violet));
+}
+
+[data-color-scheme="graphite"] {
+  --color-primary: light-dark(var(--graphite-700), var(--dark-graphite));
+  --color-primary-hover: light-dark(var(--graphite-800), var(--dark-graphite-light));
+  --color-primary-fill: light-dark(var(--graphite-700), var(--dark-graphite));
+  --color-primary-fill-hover: light-dark(var(--graphite-800), var(--dark-graphite-light));
+  --color-on-primary: light-dark(var(--gray-0), var(--dark-on-graphite));
+  --color-primary-tint: light-dark(var(--graphite-50), var(--dark-graphite-tint));
+  --color-primary-tint-strong: light-dark(var(--graphite-100), var(--dark-graphite-tint-strong));
+  --color-focus: light-dark(var(--graphite-700), var(--dark-graphite));
 }
 
 /*
@@ -231,18 +336,20 @@ main {
   padding: var(--space-4);
 }
 
+/* The main action (a submit) is filled; the others (type="button") are outlined. Both are edged in the scheme's
+ * colour as text and lines, which also sets a light fill (Orange's) off the page. */
 button {
   font: inherit;
   cursor: pointer;
   padding: var(--space-2) var(--space-4);
   border: 1px solid var(--color-primary);
   border-radius: var(--radius-md);
-  background: var(--color-primary);
+  background: var(--color-primary-fill);
   color: var(--color-on-primary);
 }
 
 button:hover:not(:disabled, [aria-disabled="true"]) {
-  background: var(--color-primary-hover);
+  background: var(--color-primary-fill-hover);
   border-color: var(--color-primary-hover);
 }
 

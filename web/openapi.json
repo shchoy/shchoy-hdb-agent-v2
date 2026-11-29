@@ -4807,6 +4807,18 @@
             ],
             "title": "Chat Font",
             "default": "hanken"
+          },
+          "color_scheme": {
+            "type": "string",
+            "enum": [
+              "orange",
+              "teal",
+              "blue",
+              "violet",
+              "graphite"
+            ],
+            "title": "Color Scheme",
+            "default": "orange"
           }
         },
         "type": "object",
@@ -5679,6 +5691,24 @@
               }
             ],
             "title": "Chat Font"
+          },
+          "color_scheme": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "orange",
+                  "teal",
+                  "blue",
+                  "violet",
+                  "graphite"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color Scheme"
           }
         },
         "additionalProperties": false,

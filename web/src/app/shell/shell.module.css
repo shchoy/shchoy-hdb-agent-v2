@@ -62,14 +62,14 @@
   width: 100%;
 }
 
-/* Beats globals.css' outlined button[type="button"]: the main action is filled teal. */
+/* Beats globals.css' outlined button[type="button"]: the main action is filled in the scheme's colour. */
 .newConversation[type="button"] {
-  background: var(--color-primary);
+  background: var(--color-primary-fill);
   color: var(--color-on-primary);
 }
 
 .newConversation[type="button"]:hover:not(:disabled) {
-  background: var(--color-primary-hover);
+  background: var(--color-primary-fill-hover);
   color: var(--color-on-primary);
 }
 

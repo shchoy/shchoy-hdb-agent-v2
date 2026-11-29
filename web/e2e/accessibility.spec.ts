@@ -24,7 +24,8 @@ import {
 
 /**
  * Zero serious or critical WCAG 2.1 A/AA violations (axe) on every screen, in the states officers see, in both
- * themes: the OS preference is emulated and, with no saved choice, the app follows it.
+ * themes: the OS preference is emulated and, with no saved choice, the app follows it, in the default Orange colour
+ * scheme (#125).
  */
 for (const colorScheme of ["light", "dark"] as const) {
   test.describe(`${colorScheme} theme`, () => {
@@ -33,12 +34,14 @@ for (const colorScheme of ["light", "dark"] as const) {
     test("sign-in screen", async ({ page }) => {
       await visit(page, "/sign-in");
       await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute("data-color-scheme", "orange");
       expect(await seriousViolations(page)).toEqual([]);
     });
 
     test("ask screen: the welcome, a cited answer with its source open, then the conversation history", async ({ page }) => {
       await signIn(page, OFFICER);
       await expect(page.getByRole("list", { name: "Starter prompts" })).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute("data-color-scheme", "orange");
       expect(await seriousViolations(page)).toEqual([]);
 
       await askInNewConversation(page, QUESTION);

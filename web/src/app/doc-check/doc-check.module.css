@@ -31,7 +31,7 @@
   padding: var(--space-1) var(--space-3);
 }
 
-/* The application being checked: teal tint and an accent at the start of the row, beside the words saying so. */
+/* The application being checked: the scheme's tint and an accent at the start of the row, beside the words saying so. */
 .picked > * {
   background: var(--color-primary-tint);
 }
@@ -75,12 +75,12 @@
 }
 
 .next a.primaryLink {
-  background: var(--color-primary);
+  background: var(--color-primary-fill);
   color: var(--color-on-primary);
 }
 
 .next a.primaryLink:hover {
-  background: var(--color-primary-hover);
+  background: var(--color-primary-fill-hover);
   color: var(--color-on-primary);
 }
 

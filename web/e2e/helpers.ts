@@ -133,7 +133,7 @@ export function openConversation(page: Page): Locator {
 }
 
 /** Every setting's default (#123, #124). */
-const DEFAULT_SETTINGS = { theme: "system", chat_text_size: 100, chat_font: "hanken" } as const;
+const DEFAULT_SETTINGS = { theme: "system", chat_text_size: 100, chat_font: "hanken", color_scheme: "orange" } as const;
 
 /** Saves settings for the signed-in officer through the BFF, which also rewrites the cookie copy the next page's
  * first paint uses. */

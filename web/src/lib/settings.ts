@@ -13,10 +13,17 @@ export type ThemeChoice = OfficerSettings["theme"];
 /** The Ask conversation's text size (#124), in % of the normal size. */
 export type ChatTextSize = OfficerSettings["chat_text_size"];
 export type ChatFont = OfficerSettings["chat_font"];
+/** The app's colour scheme (#125): its primary colour, in Light and Dark alike. */
+export type ColorScheme = OfficerSettings["color_scheme"];
 
 export const SETTINGS_COOKIE = "plg_settings";
 
-export const DEFAULT_SETTINGS: OfficerSettings = { theme: "system", chat_text_size: 100, chat_font: "hanken" };
+export const DEFAULT_SETTINGS: OfficerSettings = {
+  theme: "system",
+  chat_text_size: 100,
+  chat_font: "hanken",
+  color_scheme: "orange",
+};
 
 /** The theme choices, in the order Settings offers them. */
 export const THEMES = ["light", "dark", "system"] as const satisfies readonly ThemeChoice[];
@@ -26,6 +33,9 @@ export const CHAT_TEXT_SIZES = [87.5, 100, 112.5, 125, 150] as const satisfies r
 
 /** The conversation's fonts, in the order Settings offers them: the app's own, then the device's (#124). */
 export const CHAT_FONTS = ["hanken", "system", "serif", "rounded", "mono"] as const satisfies readonly ChatFont[];
+
+/** The colour schemes, in the order Settings offers them: Orange, the default, first (#125). */
+export const COLOR_SCHEMES = ["orange", "teal", "blue", "violet", "graphite"] as const satisfies readonly ColorScheme[];
 
 /** The size a step Smaller (-1) or Larger (+1) from `size` leads to; `size` itself at that end. */
 export function stepChatTextSize(size: ChatTextSize, step: -1 | 1): ChatTextSize {
@@ -39,6 +49,7 @@ const settingsSchema = z
     theme: z.enum(THEMES).catch(DEFAULT_SETTINGS.theme),
     chat_text_size: z.literal(CHAT_TEXT_SIZES).catch(DEFAULT_SETTINGS.chat_text_size),
     chat_font: z.enum(CHAT_FONTS).catch(DEFAULT_SETTINGS.chat_font),
+    color_scheme: z.enum(COLOR_SCHEMES).catch(DEFAULT_SETTINGS.color_scheme),
   })
   .catch(DEFAULT_SETTINGS);
 

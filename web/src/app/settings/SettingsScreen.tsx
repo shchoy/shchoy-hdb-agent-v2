@@ -5,11 +5,13 @@ import {
   CHAT_FONTS,
   CHAT_TEXT_SIZES,
   chatTextAttributes,
+  COLOR_SCHEMES,
   DEFAULT_SETTINGS,
   stepChatTextSize,
   THEMES,
   type ChatFont,
   type ChatTextSize,
+  type ColorScheme,
   type OfficerSettings,
   type SettingsUpdate,
   type ThemeChoice,
@@ -18,6 +20,15 @@ import { useSettings } from "../shell/SettingsContext";
 import styles from "./settings.module.css";
 
 const THEME_LABELS: Record<ThemeChoice, string> = { light: "Light", dark: "Dark", system: "System" };
+
+/** Each colour scheme is named by its colour alone (#125). */
+const SCHEME_LABELS: Record<ColorScheme, string> = {
+  orange: "Orange",
+  teal: "Teal",
+  blue: "Blue",
+  violet: "Violet",
+  graphite: "Graphite",
+};
 
 const FONT_LABELS: Record<ChatFont, string> = {
   hanken: "Hanken Grotesk",
@@ -67,6 +78,30 @@ export function SettingsScreen() {
           </div>
           <p id="theme-hint" className={styles.hint}>
             System follows your device. Your settings are saved for you, in any browser you sign in to.
+          </p>
+        </div>
+        <div role="radiogroup" aria-labelledby="scheme-label" aria-describedby="scheme-hint" className={styles.setting}>
+          <span id="scheme-label" className={styles.label}>
+            Colour
+          </span>
+          <div className={styles.schemes}>
+            {COLOR_SCHEMES.map((value) => (
+              <label key={value} className={styles.scheme}>
+                <input
+                  type="radio"
+                  name="color-scheme"
+                  value={value}
+                  checked={settings.color_scheme === value}
+                  onChange={() => void change({ color_scheme: value })}
+                />
+                {/* Painted by its own scheme's colours (globals.css), whichever scheme the app is in. */}
+                <span aria-hidden="true" data-color-scheme={value} className={styles.swatch} />
+                {SCHEME_LABELS[value]}
+              </label>
+            ))}
+          </div>
+          <p id="scheme-hint" className={styles.hint}>
+            Buttons, links and the current item, in Light and Dark. Red, green and amber keep their meaning.
           </p>
         </div>
       </section>

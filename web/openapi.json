@@ -4783,6 +4783,30 @@
             ],
             "title": "Theme",
             "default": "system"
+          },
+          "chat_text_size": {
+            "type": "number",
+            "enum": [
+              87.5,
+              100.0,
+              112.5,
+              125.0,
+              150.0
+            ],
+            "title": "Chat Text Size",
+            "default": 100.0
+          },
+          "chat_font": {
+            "type": "string",
+            "enum": [
+              "hanken",
+              "system",
+              "serif",
+              "rounded",
+              "mono"
+            ],
+            "title": "Chat Font",
+            "default": "hanken"
           }
         },
         "type": "object",
@@ -5619,6 +5643,42 @@
               }
             ],
             "title": "Theme"
+          },
+          "chat_text_size": {
+            "anyOf": [
+              {
+                "type": "number",
+                "enum": [
+                  87.5,
+                  100.0,
+                  112.5,
+                  125.0,
+                  150.0
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Text Size"
+          },
+          "chat_font": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "hanken",
+                  "system",
+                  "serif",
+                  "rounded",
+                  "mono"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Font"
           }
         },
         "additionalProperties": false,

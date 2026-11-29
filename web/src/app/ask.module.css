@@ -41,6 +41,9 @@
 }
 
 .steps {
+  /* Its result tables and SQL scroll sideways in their own boxes; at a large text size (#124) they would otherwise
+     widen the whole turn past a phone's screen. */
+  min-width: 0;
   font-size: var(--text-sm);
 }
 
@@ -58,7 +61,11 @@
   position: sticky;
   bottom: 0;
   z-index: 5;
+  /* Never wider than the screen: at a large text size (#124) the question box's own width (its columns) would
+     otherwise widen the whole Ask screen past a phone's. */
+  min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   padding: var(--space-3) 0;
   background: var(--color-bg);
@@ -320,6 +327,8 @@
   flex-wrap: wrap;
   gap: var(--space-3);
   align-items: baseline;
+  /* A file name joined by underscores has no break: at a large text size (#124) it would widen the sources panel. */
+  overflow-wrap: anywhere;
 }
 
 .document {
@@ -419,6 +428,8 @@
   padding: var(--space-2) var(--space-3);
   overflow-x: auto;
   white-space: pre-wrap;
+  /* A long token breaks rather than scrolling sideways (a scroll box the keyboard couldn't reach; #124 at 150%). */
+  overflow-wrap: anywhere;
   font-size: var(--text-sm);
 }
 .queryError {
@@ -427,10 +438,6 @@
 .warnings {
   background: var(--color-warning-bg);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-6);
-}
-.resultScroll {
-  overflow-x: auto;
-  margin: var(--space-2) 0;
 }
 .result {
   border-collapse: collapse;

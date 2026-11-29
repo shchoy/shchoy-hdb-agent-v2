@@ -22,6 +22,7 @@ from record_sse_fixtures import (
     REMINDER_QUESTION,
     RecordingLangSmith,
     cite,
+    data,
     injection_email,
     routed,
     scratch_memory,
@@ -125,6 +126,8 @@ def e2e_llm() -> ReplayingLLMClient:
         "unit_address": "Blk 229 Bayshore Vale Drive #01-05", "tenancy_id": "TA-2023-00005",
         "invoice_table": "INV-1 | 2026-08 | due 2026-08-01 | S$3,290.00", "total_due": "S$3,290.00",
     })
+    # A data question (DATA_QUESTION): a rejected query, then one that ran, both in Show steps' SQL.
+    data(llm)
     # The planted refund email, read by the knowledge agent and flagged.
     injection_email(llm)
     # A question with the officer's site-visit note attached (#103): the knowledge agent cites the upload.

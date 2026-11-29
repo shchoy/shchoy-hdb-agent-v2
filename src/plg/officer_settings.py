@@ -13,11 +13,28 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
 
 ThemeChoice = Literal["light", "dark", "system"]
+
+CHAT_TEXT_SIZES = (87.5, 100.0, 112.5, 125.0, 150.0)
+"""The Ask conversation's text sizes (#124), in % of the normal size: Smaller / Larger step through them."""
+
+
+def _offered_size(size: float) -> float:
+    if size not in CHAT_TEXT_SIZES:
+        raise ValueError(f"must be one of {', '.join(f'{s:g}' for s in CHAT_TEXT_SIZES)}")
+    return size
+
+
+ChatTextSize = Annotated[
+    float, AfterValidator(_offered_size), Field(json_schema_extra={"enum": list(CHAT_TEXT_SIZES)})
+]
+
+ChatFont = Literal["hanken", "system", "serif", "rounded", "mono"]
+"""The Ask conversation's font (#124): Hanken Grotesk (the app's own), else one of the device's system font stacks."""
 
 
 class OfficerSettings(BaseModel):
@@ -25,6 +42,10 @@ class OfficerSettings(BaseModel):
 
     theme: ThemeChoice = "system"
     """Light or Dark; System follows the device's setting."""
+    chat_text_size: ChatTextSize = 100.0
+    """The Ask conversation's text size (#124), in % of the normal size; the rest of the app keeps its own."""
+    chat_font: ChatFont = "hanken"
+    """The Ask conversation's font (#124); code and SQL stay monospace."""
 
 
 class SettingsUpdate(BaseModel):
@@ -33,6 +54,8 @@ class SettingsUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     theme: ThemeChoice | None = None
+    chat_text_size: ChatTextSize | None = None
+    chat_font: ChatFont | None = None
 
 
 class SettingsStore:

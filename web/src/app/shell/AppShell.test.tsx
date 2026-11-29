@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AskScreen } from "@/app/AskScreen";
+import { DEFAULT_SETTINGS } from "@/lib/settings";
 import { server } from "@/test/msw";
 import { inShell, OFFICER } from "@/test/shell";
 import { approvalsFixture, fixture, sseResponse } from "@/test/sse";
@@ -88,9 +89,10 @@ describe("App shell", () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    server.use(http.get("/api/settings", () => HttpResponse.json({ theme: "dark" })));
+    const dark = { ...DEFAULT_SETTINGS, theme: "dark" } as const;
+    server.use(http.get("/api/settings", () => HttpResponse.json(dark)));
     const user = userEvent.setup();
-    render(inShell(<p>screen</p>, OFFICER, { theme: "dark" }));
+    render(inShell(<p>screen</p>, OFFICER, dark));
     expect(document.documentElement.dataset.theme).toBe("dark");
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));

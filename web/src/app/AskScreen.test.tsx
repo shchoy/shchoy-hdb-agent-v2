@@ -3,9 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AskScreen } from "@/app/AskScreen";
+import { DEFAULT_SETTINGS } from "@/lib/settings";
+import { chatTextOf } from "@/test/chatText";
 import { server } from "@/test/msw";
 import { documentFixture } from "@/test/documents";
-import { inShell } from "@/test/shell";
+import { inShell, OFFICER } from "@/test/shell";
 import { feedbackFixture, fixture, myDocumentsFixture, sseResponse } from "@/test/sse";
 
 // The conversation list is the app shell's sidebar: those tests render the screen in the shell.
@@ -1549,5 +1551,50 @@ describe("A cited upload deleted since (#106)", () => {
     expect(within(panel).getByText("You deleted this upload, so it can't be opened.")).toBeInTheDocument();
     expect(within(panel).queryByRole("button", { name: "Open source" })).not.toBeInTheDocument();
     expect(within(panel).getByText(cited.quote)).toBeInTheDocument();
+  });
+});
+
+describe("Conversation text size and font (#124)", () => {
+  const LARGEST_SERIF = { ...DEFAULT_SETTINGS, chat_text_size: 150, chat_font: "serif" } as const;
+
+  it("sizes and sets the conversation, its composer and the sources panel in the officer's choice; the sidebar keeps its own", async () => {
+    server.use(
+      threadsApi(),
+      http.post("/api/threads/:id/runs", () => sseResponse(fixture("answer"))),
+      http.get("/api/settings", () => HttpResponse.json(LARGEST_SERIF)),
+    );
+    const user = userEvent.setup();
+    render(inShell(<AskScreen />, OFFICER, LARGEST_SERIF));
+    await user.type(screen.getByLabelText("Your question"), QUESTION);
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+    await runFinished();
+    const answer = screen.getByRole("region", { name: "Answer" });
+    await user.click(within(answer).getAllByRole("button", { name: /^\[1\] / })[0]);
+
+    const chosen = { size: "150", font: "serif" };
+    expect(chatTextOf(screen.getByText(QUESTION, { selector: "[data-bubble]" }))).toEqual(chosen);
+    expect(chatTextOf(answer)).toEqual(chosen);
+    expect(chatTextOf(screen.getByText("Show steps"))).toEqual(chosen);
+    expect(chatTextOf(screen.getByLabelText("Your question"))).toEqual(chosen);
+    expect(chatTextOf(screen.getByRole("button", { name: "Ask" }))).toEqual(chosen);
+    expect(chatTextOf(screen.getByRole("complementary", { name: "Sources" }))).toEqual(chosen);
+
+    expect(chatTextOf(screen.getByRole("navigation", { name: "Main" }))).toBeNull();
+    expect(chatTextOf(screen.getByRole("button", { name: "New conversation" }))).toBeNull();
+  });
+
+  it("follows settings changed in another browser once the background check returns", async () => {
+    server.use(http.get("/api/settings", () => HttpResponse.json({ ...DEFAULT_SETTINGS, chat_text_size: 87.5, chat_font: "mono" })));
+    render(inShell(<AskScreen />, OFFICER, LARGEST_SERIF));
+
+    const composer = screen.getByLabelText("Your question");
+    expect(chatTextOf(composer)).toEqual({ size: "150", font: "serif" }); // the cookie copy, until plg-api answers
+    await waitFor(() => expect(chatTextOf(composer)).toEqual({ size: "87.5", font: "mono" }));
+  });
+
+  it("renders the normal size in Hanken Grotesk by default", () => {
+    render(<AskScreen />);
+
+    expect(chatTextOf(screen.getByLabelText("Your question"))).toEqual({ size: "100", font: "hanken" });
   });
 });

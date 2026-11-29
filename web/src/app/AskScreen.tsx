@@ -16,6 +16,7 @@ import {
   type ThreadView,
   type UserCtx,
 } from "@/lib/events";
+import { chatTextAttributes } from "@/lib/settings";
 import { AnswerActions } from "./AnswerActions";
 import { AnswerText, type OnCite } from "./AnswerText";
 import { ApprovalCard } from "./ApprovalCard";
@@ -33,6 +34,7 @@ import styles from "./ask.module.css";
 import { ACTIVE_THREAD, ACTIVE_TURN, createThread, failureFor, RunFailed, startRun } from "./runClient";
 import { ACCEPT, MAX_ATTACHMENTS } from "./uploads";
 import { useConversationControl, useShell } from "./shell/ShellContext";
+import { useSettings } from "./shell/SettingsContext";
 
 type Step = { node: string; finished: boolean };
 
@@ -153,6 +155,8 @@ export function AskScreen({
   /** The found turn already scrolled to and focused (it stays highlighted). */
   const focusedFound = useRef<number | null>(null);
   const shell = useShell();
+  /** The officer's conversation text size and font (#124): set on the screen's root, so all of it follows them. */
+  const { settings } = useSettings();
   const threadId = useRef<string | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const running = run.status === "running";
@@ -515,6 +519,7 @@ export function AskScreen({
   return (
     <div
       className={styles.ask}
+      {...chatTextAttributes(settings)}
       data-panel={panel ? "" : undefined}
       data-dropping={dropping ? "" : undefined}
       onDragEnter={onDragEnter}

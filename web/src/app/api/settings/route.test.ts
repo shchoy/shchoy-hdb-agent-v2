@@ -30,17 +30,20 @@ function recording(method: "get" | "patch", reply: () => Response) {
   return seen;
 }
 
+/** An officer's settings as plg-api holds them: the theme (#123) and the conversation's text (#124). */
+const SAVED = { theme: "dark", chat_text_size: 125, chat_font: "serif" };
+
 describe("GET /api/settings: the background check (#123)", () => {
   it("returns the officer's settings from plg-api and rewrites the httpOnly cookie copy", async () => {
-    const seen = recording("get", () => HttpResponse.json({ theme: "dark" }));
+    const seen = recording("get", () => HttpResponse.json(SAVED));
 
     const response = await GET(request("GET", signedIn));
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ theme: "dark" });
+    expect(await response.json()).toEqual(SAVED);
     expect(seen).toEqual([{ user: "S05", body: null }]);
     const copy = setCookie(response, "plg_settings");
-    expect(JSON.parse(copy!.value)).toEqual({ theme: "dark" });
+    expect(JSON.parse(copy!.value)).toEqual(SAVED);
     expect(copy!.attributes).toMatch(/HttpOnly/i);
     expect(copy!.attributes).toMatch(/Path=\//);
   });
@@ -61,14 +64,27 @@ describe("GET /api/settings: the background check (#123)", () => {
 
 describe("PATCH /api/settings: a save (#123)", () => {
   it("passes on only the settings named and rewrites the cookie copy with plg-api's reply", async () => {
-    const seen = recording("patch", () => HttpResponse.json({ theme: "light" }));
+    const after = { ...SAVED, chat_text_size: 150 };
+    const seen = recording("patch", () => HttpResponse.json(after));
 
-    const response = await PATCH(request("PATCH", signedIn, { theme: "light" }));
+    const response = await PATCH(request("PATCH", signedIn, { chat_text_size: 150 }));
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ theme: "light" });
-    expect(seen).toEqual([{ user: "S05", body: { theme: "light" } }]);
-    expect(JSON.parse(setCookie(response, "plg_settings")!.value)).toEqual({ theme: "light" });
+    expect(await response.json()).toEqual(after);
+    expect(seen).toEqual([{ user: "S05", body: { chat_text_size: 150 } }]);
+    expect(JSON.parse(setCookie(response, "plg_settings")!.value)).toEqual(after);
+  });
+
+  it("keeps the cookie copy to the values offered: an unknown one is copied as its default (#124)", async () => {
+    recording("patch", () => HttpResponse.json({ theme: "dark", chat_text_size: 175, chat_font: "fancy" }));
+
+    const response = await PATCH(request("PATCH", signedIn, { theme: "dark" }));
+
+    expect(JSON.parse(setCookie(response, "plg_settings")!.value)).toEqual({
+      theme: "dark",
+      chat_text_size: 100,
+      chat_font: "hanken",
+    });
   });
 
   it("relays plg-api's refusal and keeps the cookie copy", async () => {

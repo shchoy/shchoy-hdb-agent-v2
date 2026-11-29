@@ -1,5 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
-import { OFFICER, OTHER_OFFICER, resetSettings, signIn, staffId, visit } from "./helpers";
+import {
+  DATA_QUESTION,
+  OFFICER,
+  OTHER_OFFICER,
+  ask,
+  fontOf,
+  resetSettings,
+  signIn,
+  staffId,
+  visit,
+} from "./helpers";
 
 /** The page background each theme paints (globals.css --color-bg). */
 const LIGHT = "rgb(255, 255, 255)";
@@ -20,11 +30,16 @@ async function openSettings(page: Page) {
   await page.waitForLoadState("networkidle"); // the background check has answered
 }
 
+/** Makes a change on the Settings screen and waits until plg-api has saved it. */
+async function savedAfter(page: Page, change: () => Promise<void>) {
+  const saved = page.waitForResponse((r) => r.url().endsWith("/api/settings") && r.request().method() === "PATCH");
+  await change();
+  expect((await saved).ok()).toBe(true);
+}
+
 /** Chooses a theme on the Settings screen and waits until plg-api has saved it. */
 async function choose(page: Page, name: "Light" | "Dark" | "System") {
-  const saved = page.waitForResponse((r) => r.url().endsWith("/api/settings") && r.request().method() === "PATCH");
-  await themeChoice(page, name).check();
-  expect((await saved).ok()).toBe(true);
+  await savedAfter(page, () => themeChoice(page, name).check());
 }
 
 /** Signs out with the footer's button (the sign-in page then follows the light OS: the cookie copy is cleared) and
@@ -136,6 +151,87 @@ test.describe("on a light OS", () => {
   });
 });
 
+test.describe("the conversation's text size and font (#124)", () => {
+  test.use({ colorScheme: "light" });
+  test.afterEach(({ page }) => resetSettings(page, OFFICER));
+
+  const sizeGroup = (page: Page) => page.getByRole("main").getByRole("group", { name: "Text size" });
+  const preview = (page: Page) => page.getByRole("figure", { name: "Preview" }).locator("p");
+  const serif = /^ui-serif, Georgia/;
+  const hanken = /Hanken/i;
+
+  /** Presses a size button on Settings and waits until plg-api has saved the new size. */
+  async function press(page: Page, name: "Smaller" | "Larger" | "Reset") {
+    await savedAfter(page, () => sizeGroup(page).getByRole("button", { name }).click());
+  }
+
+  test("set on Settings, they apply to the Ask conversation (code and SQL stay monospace), never the sidebar, and are still there after a reload", async ({
+    page,
+  }) => {
+    await signIn(page, OFFICER);
+    await openSettings(page);
+    expect(await fontOf(preview(page))).toEqual({ size: "16px", family: expect.stringMatching(hanken) });
+
+    await press(page, "Larger");
+    await press(page, "Larger");
+    await expect(sizeGroup(page).getByRole("status")).toHaveText("125%");
+    expect((await fontOf(preview(page))).size).toBe("20px");
+    await savedAfter(page, () => page.getByRole("radiogroup", { name: "Font" }).getByRole("radio", { name: "Serif" }).check());
+    expect(await fontOf(preview(page))).toEqual({ size: "20px", family: expect.stringMatching(serif) });
+    // The rest of Settings keeps its own text.
+    expect(await fontOf(page.getByRole("heading", { name: "Conversation text" }))).toEqual({
+      size: "18px",
+      family: expect.stringMatching(hanken),
+    });
+
+    await page.getByRole("link", { name: "Ask", exact: true }).click();
+    await ask(page, DATA_QUESTION);
+    const conversation = page.getByRole("region", { name: "Conversation" });
+    for (const text of [
+      conversation.locator("[data-bubble]").last(),
+      conversation.getByRole("region", { name: "Answer" }).locator("p").first(),
+      page.getByLabel("Your question"),
+    ]) {
+      expect(await fontOf(text)).toEqual({ size: "20px", family: expect.stringMatching(serif) });
+    }
+    await conversation.getByText("Show steps").click();
+    expect(await fontOf(conversation.getByText("Show steps"))).toEqual({ size: "17.5px", family: expect.stringMatching(serif) });
+    await conversation.getByText("Reasoning", { exact: true }).click();
+    const sql = conversation.getByRole("figure", { name: "SQL" }).last().locator("code");
+    expect(await fontOf(sql)).toEqual({ size: "17.5px", family: "monospace" });
+
+    const sidebar = page.locator("#app-sidebar");
+    expect(await fontOf(sidebar.getByRole("link", { name: "Library", exact: true }))).toEqual({
+      size: "13px",
+      family: expect.stringMatching(hanken),
+    });
+    expect((await fontOf(page.getByRole("heading", { name: "Ask the Super-Librarian" }))).size).toBe("24px");
+
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    expect(await fontOf(page.getByLabel("Your question"))).toEqual({ size: "20px", family: expect.stringMatching(serif) });
+    const reopened = page.getByRole("list", { name: "Earlier in this conversation" });
+    expect(await fontOf(reopened.locator('[data-role="assistant"] p').last())).toEqual({
+      size: "20px",
+      family: expect.stringMatching(serif),
+    });
+    // Rendered by the server in the page's first byte, so a reload never paints the normal size first.
+    const html = await firstByte(page, "/");
+    expect(html).toMatch(/<div[^>]*data-chat-size="125"/);
+    expect(html).toMatch(/<div[^>]*data-chat-font="serif"/);
+
+    await visit(page, "/library");
+    expect((await fontOf(page.getByRole("heading", { name: "Library", level: 1 }))).size).toBe("24px");
+    expect((await fontOf(page.getByRole("tab").first())).family).toMatch(hanken);
+
+    await visit(page, "/settings");
+    await expect(sizeGroup(page).getByRole("status")).toHaveText("125%");
+    await expect(page.getByRole("radiogroup", { name: "Font" }).getByRole("radio", { name: "Serif" })).toBeChecked();
+    await press(page, "Reset");
+    expect((await fontOf(preview(page))).size).toBe("16px");
+  });
+});
+
 test.describe("the compact sidebar", () => {
   for (const [label, viewport] of [
     ["on a desktop", { width: 1280, height: 800 }],
@@ -182,6 +278,26 @@ test.describe("before any script runs", () => {
       ]);
       await page.goto("/library");
       expect(await background(page)).toBe(DARK);
+    });
+
+    test("the Ask conversation's first paint has the cookie copy's text size and font (#124)", async ({
+      page,
+      context,
+      baseURL,
+    }) => {
+      const settings = { theme: "system", chat_text_size: 150, chat_font: "mono" };
+      await context.addCookies([
+        { name: "plg_user", value: staffId(OFFICER), url: baseURL },
+        { name: "plg_settings", value: encodeURIComponent(JSON.stringify(settings)), url: baseURL },
+      ]);
+      await page.goto("/");
+      expect(await fontOf(page.getByLabel("Your question"))).toEqual({
+        size: "24px",
+        family: expect.stringMatching(/^ui-monospace/),
+      });
+      expect((await fontOf(page.locator("#app-sidebar").getByRole("link", { name: "Library", exact: true }))).size).toBe(
+        "13px",
+      );
     });
 
     test("a choice saved in the retired per-browser theme cookie is not carried over", async ({ page, context, baseURL }) => {

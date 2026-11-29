@@ -10,17 +10,36 @@ export type OfficerSettings = components["schemas"]["OfficerSettings"];
 /** The settings a save changes; one left out keeps its saved value. */
 export type SettingsUpdate = components["schemas"]["SettingsUpdate"];
 export type ThemeChoice = OfficerSettings["theme"];
+/** The Ask conversation's text size (#124), in % of the normal size. */
+export type ChatTextSize = OfficerSettings["chat_text_size"];
+export type ChatFont = OfficerSettings["chat_font"];
 
 export const SETTINGS_COOKIE = "plg_settings";
 
-export const DEFAULT_SETTINGS: OfficerSettings = { theme: "system" };
+export const DEFAULT_SETTINGS: OfficerSettings = { theme: "system", chat_text_size: 100, chat_font: "hanken" };
 
 /** The theme choices, in the order Settings offers them. */
 export const THEMES = ["light", "dark", "system"] as const satisfies readonly ThemeChoice[];
 
+/** The conversation's text sizes, smallest first: Smaller and Larger step through them (#124). */
+export const CHAT_TEXT_SIZES = [87.5, 100, 112.5, 125, 150] as const satisfies readonly ChatTextSize[];
+
+/** The conversation's fonts, in the order Settings offers them: the app's own, then the device's (#124). */
+export const CHAT_FONTS = ["hanken", "system", "serif", "rounded", "mono"] as const satisfies readonly ChatFont[];
+
+/** The size a step Smaller (-1) or Larger (+1) from `size` leads to; `size` itself at that end. */
+export function stepChatTextSize(size: ChatTextSize, step: -1 | 1): ChatTextSize {
+  const at = CHAT_TEXT_SIZES.indexOf(size);
+  return CHAT_TEXT_SIZES[Math.min(Math.max(at + step, 0), CHAT_TEXT_SIZES.length - 1)];
+}
+
 /** Each setting falls back to its default on its own, so one bad value never loses the rest. */
 const settingsSchema = z
-  .object({ theme: z.enum(THEMES).catch(DEFAULT_SETTINGS.theme) })
+  .object({
+    theme: z.enum(THEMES).catch(DEFAULT_SETTINGS.theme),
+    chat_text_size: z.literal(CHAT_TEXT_SIZES).catch(DEFAULT_SETTINGS.chat_text_size),
+    chat_font: z.enum(CHAT_FONTS).catch(DEFAULT_SETTINGS.chat_font),
+  })
   .catch(DEFAULT_SETTINGS);
 
 export function parseSettings(value: unknown): OfficerSettings {
@@ -40,4 +59,13 @@ export function settingsFromCookie(value: string | undefined): OfficerSettings {
 /** The theme set on <html data-theme>; undefined (System) lets CSS follow the OS. */
 export function themeOf(settings: OfficerSettings): "light" | "dark" | undefined {
   return settings.theme === "system" ? undefined : settings.theme;
+}
+
+/**
+ * The attributes that size and set a region's text in the officer's conversation choice (#124): globals.css re-scales
+ * the type tokens inside it (data-chat-size) and swaps its sans font (data-chat-font). The Ask screen's root and the
+ * Settings preview carry both; Settings' font names carry data-chat-font alone, each shown in its own font.
+ */
+export function chatTextAttributes(settings: OfficerSettings) {
+  return { "data-chat-size": String(settings.chat_text_size), "data-chat-font": settings.chat_font };
 }

@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { DELETE, POST } from "@/app/api/session/route";
+import type { OfficerSettings } from "@/lib/settings";
 import { setCookie } from "@/test/cookies";
 import { server } from "@/test/msw";
 import { PLG_API, personasApi } from "@/test/plg-api";
@@ -17,8 +18,11 @@ function signIn(body: unknown): Promise<Response> {
   );
 }
 
-/** Each persona's settings as plg-api holds them (#123). */
-const SAVED: Record<string, { theme: string }> = { S01: { theme: "dark" }, S04: { theme: "light" } };
+/** Each persona's settings as plg-api holds them (#123, #124). */
+const SAVED: Record<string, OfficerSettings> = {
+  S01: { theme: "dark", chat_text_size: 150, chat_font: "mono" },
+  S04: { theme: "light", chat_text_size: 100, chat_font: "hanken" },
+};
 
 beforeEach(() => {
   vi.stubEnv("PLG_API_URL", PLG_API);
@@ -42,11 +46,11 @@ describe("POST /api/session", () => {
 
   it("loads that officer's settings into the cookie copy, so switching persona switches settings (#123)", async () => {
     const first = await signIn({ staff_id: "S04" });
-    expect(JSON.parse(setCookie(first, "plg_settings")!.value)).toEqual({ theme: "light" });
+    expect(JSON.parse(setCookie(first, "plg_settings")!.value)).toEqual(SAVED.S04);
     expect(setCookie(first, "plg_settings")!.attributes).toMatch(/HttpOnly/i);
 
     const second = await signIn({ staff_id: "S01" });
-    expect(JSON.parse(setCookie(second, "plg_settings")!.value)).toEqual({ theme: "dark" });
+    expect(JSON.parse(setCookie(second, "plg_settings")!.value)).toEqual(SAVED.S01);
   });
 
   it("retires the old per-browser theme cookie: a choice saved there is not carried over (#123)", async () => {

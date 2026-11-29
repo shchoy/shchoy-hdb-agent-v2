@@ -2,6 +2,7 @@
 
 import { memo, useState } from "react";
 import type { SqlTraceEvent } from "@/lib/events";
+import { TableScroll } from "./Card";
 import { day, period } from "./dates";
 import styles from "./ask.module.css";
 
@@ -63,7 +64,8 @@ const ResultTable = memo(function ResultTable({ result, queryNumber }: { result:
   const csv = csvHref(result);
   return (
     <>
-      <div className={styles.resultScroll}>
+      {/* Scrolls sideways on a narrow screen (or at a large text size, #124), reachable by keyboard. */}
+      <TableScroll label={`Query ${queryNumber} result`}>
         <table className={styles.result}>
           <caption>
             Result: {total}
@@ -88,7 +90,7 @@ const ResultTable = memo(function ResultTable({ result, queryNumber }: { result:
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       {result.rows.length > shown.length && (
         <p className={styles.hint}>
           Showing the first {shown.length} of {total}. Export CSV for all of them.

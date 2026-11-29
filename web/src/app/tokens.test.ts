@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { CHAT_FONTS, CHAT_TEXT_SIZES, DEFAULT_SETTINGS } from "@/lib/settings";
 
 /**
  * The design tokens' contract (globals.css): every colour role has a light and a dark value (`light-dark()`), and in
@@ -8,10 +9,11 @@ import { describe, expect, it } from "vitest";
  */
 const CSS = readFileSync(new URL("./globals.css", import.meta.url), "utf8");
 
-function rootTokens(): Map<string, string> {
-  const root = /:root\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
+/** The custom properties a rule declares; that of the first rule with exactly this selector. */
+function declared(selector: RegExp): Map<string, string> {
+  const block = new RegExp(`(?:^|\\n)${selector.source}\\s*\\{([\\s\\S]*?)\\}`).exec(CSS)?.[1] ?? "";
   const tokens = new Map<string, string>();
-  for (const [, name, value] of root
+  for (const [, name, value] of block
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
     tokens.set(name, value.trim());
@@ -19,7 +21,7 @@ function rootTokens(): Map<string, string> {
   return tokens;
 }
 
-const TOKENS = rootTokens();
+const TOKENS = declared(/:root/);
 const ROLES = [...TOKENS.keys()].filter((name) => name.startsWith("--color-"));
 
 /** A colour role's value in one theme, with palette var()s resolved. */
@@ -113,5 +115,37 @@ describe("Design tokens", () => {
     expect(CSS).toMatch(/:root\s*\{[^}]*color-scheme:\s*light dark/);
     expect(CSS).toMatch(/:root\[data-theme="light"\]\s*\{\s*color-scheme:\s*light;/);
     expect(CSS).toMatch(/:root\[data-theme="dark"\]\s*\{\s*color-scheme:\s*dark;/);
+  });
+});
+
+/**
+ * The Ask conversation's text (#124): each size and font Settings offers has its rule, or choosing it would change
+ * nothing. Its sizes scale the shared type scale; its fonts replace the sans font with a system stack (nothing to
+ * download), never the monospace one code and SQL use.
+ */
+describe("Conversation text tokens (#124)", () => {
+  const escape = (text: string) => text.replace(/[.[\]"]/g, "\\$&");
+  const rule = (selector: string) => declared(new RegExp(escape(selector)));
+
+  it("scale the type sizes by every text size offered, and only inside the conversation", () => {
+    for (const size of CHAT_TEXT_SIZES) {
+      expect(rule(`[data-chat-size="${size}"]`).get("--text-scale"), `${size}%`).toBe(String(size / 100));
+    }
+    const sizes = declared(/:root,\s*\[data-chat-size\]/);
+    expect([...sizes.keys()]).toEqual(["--text-xs", "--text-sm", "--text-base", "--text-lg", "--text-xl", "--text-2xl", "--text-3xl"]);
+    for (const value of sizes.values()) expect(value).toMatch(/^calc\([\d.]+rem \* var\(--text-scale, 1\)\)$/);
+    expect(TOKENS.has("--text-scale")).toBe(false);
+    expect(TOKENS.get("--text-sidebar")).toBe("0.8125rem"); // the sidebar never scales
+  });
+
+  it("swap the sans font for a system stack for every other font offered; monospace stays", () => {
+    for (const font of CHAT_FONTS.filter((f) => f !== DEFAULT_SETTINGS.chat_font)) {
+      const swapped = rule(`[data-chat-font="${font}"]`);
+      expect([...swapped.keys()], font).toEqual(["--font-sans"]);
+      const stack = TOKENS.get(/^var\((--[\w-]+)\)$/.exec(swapped.get("--font-sans") ?? "")?.[1] ?? "");
+      expect(stack, font).toMatch(/(sans-serif|serif|monospace)$/);
+      expect(stack, font).not.toMatch(/url\(|--font-hanken/);
+    }
+    expect(rule(`[data-chat-font="hanken"]`).size).toBe(0);
   });
 });

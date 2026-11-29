@@ -4819,6 +4819,15 @@
             ],
             "title": "Color Scheme",
             "default": "orange"
+          },
+          "sidebar": {
+            "type": "string",
+            "enum": [
+              "shown",
+              "hidden"
+            ],
+            "title": "Sidebar",
+            "default": "shown"
           }
         },
         "type": "object",
@@ -5709,6 +5718,21 @@
               }
             ],
             "title": "Color Scheme"
+          },
+          "sidebar": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "shown",
+                  "hidden"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sidebar"
           }
         },
         "additionalProperties": false,

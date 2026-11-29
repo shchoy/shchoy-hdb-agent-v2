@@ -1621,6 +1621,12 @@ export interface components {
              * @enum {string}
              */
             color_scheme: "orange" | "teal" | "blue" | "violet" | "graphite";
+            /**
+             * Sidebar
+             * @default shown
+             * @enum {string}
+             */
+            sidebar: "shown" | "hidden";
         };
         /** OutboxItem */
         OutboxItem: {
@@ -1972,6 +1978,8 @@ export interface components {
             chat_font?: ("hanken" | "system" | "serif" | "rounded" | "mono") | null;
             /** Color Scheme */
             color_scheme?: ("orange" | "teal" | "blue" | "violet" | "graphite") | null;
+            /** Sidebar */
+            sidebar?: ("shown" | "hidden") | null;
         };
         /**
          * Side

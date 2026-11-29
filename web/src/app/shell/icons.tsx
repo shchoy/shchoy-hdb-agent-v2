@@ -124,3 +124,11 @@ export const SignOutIcon = () => (
     <path d="M21 12H9" />
   </Icon>
 );
+
+/** A window with its left panel: the sidebar's Hide menu / Show menu toggle (#126). */
+export const SidebarIcon = () => (
+  <Icon>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M9 4v16" />
+  </Icon>
+);

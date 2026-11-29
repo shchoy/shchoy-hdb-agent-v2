@@ -1,12 +1,14 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { useEffect } from "react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskScreen } from "@/app/AskScreen";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
 import { server } from "@/test/msw";
 import { inShell, OFFICER } from "@/test/shell";
 import { approvalsFixture, fixture, sseResponse } from "@/test/sse";
+import { useShell } from "./ShellContext";
 
 const navigation = vi.hoisted(() => ({ pathname: "/", push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -68,7 +70,8 @@ describe("App shell", () => {
     expect(settings).toHaveAttribute("href", "/settings");
     expect(settings).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
-    expect(screen.getAllByRole("tooltip").map((t) => t.textContent)).toEqual(["Settings", "Sign out"]);
+    expect(screen.getByRole("tooltip", { name: "Settings" })).toHaveTextContent(/^Settings$/);
+    expect(screen.getByRole("tooltip", { name: "Sign out" })).toHaveTextContent(/^Sign out$/);
   });
 
   it("marks Settings as the current page while on it", () => {
@@ -244,5 +247,208 @@ describe("Drawer", () => {
     await user.click(within(screen.getByRole("dialog", { name: "Menu" })).getByRole("link", { name: "Library" }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("Hiding the sidebar (#126)", () => {
+  /** The settings saves the shell sends (plg-api answers with the officer's settings after each). */
+  function saves() {
+    const sent: unknown[] = [];
+    server.use(
+      http.patch("/api/settings", async ({ request }) => {
+        const changes = (await request.json()) as Record<string, unknown>;
+        sent.push(changes);
+        return HttpResponse.json({ ...DEFAULT_SETTINGS, ...changes });
+      }),
+    );
+    return sent;
+  }
+
+  it("Hide menu hides it; Show menu takes focus at the top left, Search and New conversation beside it; the choice is saved", async () => {
+    api();
+    const sent = saves();
+    navigation.pathname = "/library";
+    const user = userEvent.setup();
+    render(inShell(<button type="button">On the screen</button>));
+    const hide = screen.getByRole("button", { name: "Hide menu" });
+    expect(hide).toHaveAttribute("aria-keyshortcuts", "Control+B Meta+B");
+    expect(screen.getByRole("tooltip", { name: "Hide menu" })).toHaveTextContent("Ctrl B");
+
+    await user.click(hide);
+
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Conversations" })).toBeNull();
+    const show = screen.getByRole("button", { name: "Show menu" });
+    expect(show).toHaveFocus();
+    expect(show).toHaveAttribute("aria-keyshortcuts", "Control+B Meta+B");
+    expect(screen.getByRole("tooltip", { name: "Show menu" })).toHaveTextContent("Ctrl B");
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Search" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "New conversation" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "On the screen" })).toHaveFocus();
+    await waitFor(() => expect(sent).toEqual([{ sidebar: "hidden" }]));
+
+    await user.click(screen.getByRole("button", { name: "New conversation" }));
+    expect(navigation.push).toHaveBeenCalledWith("/");
+  });
+
+  it("is hidden from the first render when the officer's settings say so; Show menu brings it back, focus in it", async () => {
+    api();
+    const hidden = { ...DEFAULT_SETTINGS, sidebar: "hidden" } as const;
+    server.use(http.get("/api/settings", () => HttpResponse.json(hidden)));
+    const sent = saves();
+    const user = userEvent.setup();
+    render(inShell(<p>screen</p>, OFFICER, hidden));
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Show menu" }));
+
+    expect(within(sidebarNav()).getByRole("link", { name: "Ask" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hide menu" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Show menu" })).toBeNull();
+    await waitFor(() => expect(sent).toEqual([{ sidebar: "shown" }]));
+  });
+
+  it("Ctrl+B or ⌘B hides and shows it from anywhere, focus moving likewise", async () => {
+    api();
+    const sent = saves();
+    const user = userEvent.setup();
+    render(inShell(<textarea aria-label="Your question" />));
+    await user.click(screen.getByLabelText("Your question"));
+
+    await user.keyboard("{Control>}b{/Control}");
+
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Show menu" })).toHaveFocus();
+
+    await user.click(screen.getByLabelText("Your question"));
+    await user.keyboard("{Meta>}b{/Meta}");
+
+    expect(sidebarNav()).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hide menu" })).toHaveFocus();
+    await waitFor(() => expect(sent).toEqual([{ sidebar: "hidden" }, { sidebar: "shown" }]));
+  });
+
+  it("Ctrl+K still opens search while it is hidden, as does Search beside Show menu; focus goes back on closing", async () => {
+    api();
+    const nothing = { conversations: [], documents: [], uploads: [], approvals: [], decisions: [], memories: [] };
+    server.use(http.get("/api/search", () => HttpResponse.json(nothing)));
+    const hidden = { ...DEFAULT_SETTINGS, sidebar: "hidden" } as const;
+    server.use(http.get("/api/settings", () => HttpResponse.json(hidden)));
+    const user = userEvent.setup();
+    render(inShell(<button type="button">On the screen</button>, OFFICER, hidden));
+    await user.click(screen.getByRole("button", { name: "On the screen" }));
+
+    await user.keyboard("{Control>}k{/Control}");
+
+    expect(screen.getByRole("dialog", { name: "Search" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Search" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "On the screen" })).toHaveFocus();
+
+    const search = screen.getByRole("button", { name: "Search" });
+    expect(search).toHaveAttribute("aria-keyshortcuts", "Control+K Meta+K");
+    expect(screen.getByRole("tooltip", { name: "Search" })).toHaveTextContent("Ctrl K");
+    await user.click(search);
+    expect(screen.getByRole("dialog", { name: "Search" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(search).toHaveFocus();
+  });
+
+  it("moves focus to Show menu when another browser's choice hides it while focus is in it", async () => {
+    api();
+    server.use(http.get("/api/settings", () => HttpResponse.json({ ...DEFAULT_SETTINGS, sidebar: "hidden" })));
+    render(inShell(<p>screen</p>));
+    screen.getByRole("button", { name: "New conversation" }).focus(); // before the background check answers
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Show menu" })).toHaveFocus());
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+  });
+
+  it("keeps New conversation beside Show menu focusable, its tooltip there, while the open conversation answers", async () => {
+    api();
+    const hidden = { ...DEFAULT_SETTINGS, sidebar: "hidden" } as const;
+    server.use(http.get("/api/settings", () => HttpResponse.json(hidden)));
+    function Answering() {
+      const shell = useShell();
+      useEffect(() => shell.report("t9", true), [shell]);
+      return <p>answering</p>;
+    }
+    const user = userEvent.setup();
+    render(inShell(<Answering />, OFFICER, hidden));
+    const startNew = screen.getByRole("button", { name: "New conversation" });
+    await waitFor(() => expect(startNew).toHaveAttribute("aria-disabled", "true"));
+
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await user.keyboard("{Escape}");
+    await user.tab();
+    expect(startNew).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
+
+  describe("below a tablet width", () => {
+    /** A phone's window: the sidebar is the drawer behind Menu. */
+    function narrowWindow() {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query === "(max-width: 47.99rem)",
+        addEventListener() {},
+        removeEventListener() {},
+      }));
+    }
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("hands Show menu's focus to the Menu button when the window narrows to a phone's", async () => {
+      api();
+      const query = { matches: false, onChange: () => {} };
+      vi.stubGlobal("matchMedia", () => ({
+        get matches() {
+          return query.matches;
+        },
+        addEventListener: (_: string, listener: () => void) => (query.onChange = listener),
+        removeEventListener() {},
+      }));
+      const hidden = { ...DEFAULT_SETTINGS, sidebar: "hidden" } as const;
+      server.use(http.get("/api/settings", () => HttpResponse.json(hidden)));
+      render(inShell(<p>screen</p>, OFFICER, hidden));
+      screen.getByRole("button", { name: "Show menu" }).focus();
+
+      query.matches = true;
+      act(() => query.onChange());
+
+      expect(screen.getByRole("button", { name: "Menu" })).toHaveFocus();
+    });
+
+    it("Menu opens the drawer as ever though the officer hid the sidebar on a desktop; Ctrl+B changes nothing", async () => {
+      api();
+      narrowWindow();
+      const hidden = { ...DEFAULT_SETTINGS, sidebar: "hidden" } as const;
+      server.use(http.get("/api/settings", () => HttpResponse.json(hidden)));
+      const sent = saves();
+      const user = userEvent.setup();
+      render(inShell(<p>screen</p>, OFFICER, hidden));
+
+      await user.click(screen.getByRole("button", { name: "Menu" }));
+
+      const drawer = screen.getByRole("dialog", { name: "Menu" });
+      expect(within(drawer).getByRole("navigation", { name: "Main" })).toBeInTheDocument();
+      expect(within(drawer).queryByRole("button", { name: "Hide menu" })).toBeNull();
+      expect(drawer).toContainElement(document.activeElement as HTMLElement);
+
+      await user.keyboard("{Control>}b{/Control}");
+
+      expect(screen.getByRole("dialog", { name: "Menu" })).toBeInTheDocument();
+      await user.keyboard("{Escape}");
+      expect(screen.getByRole("button", { name: "Menu" })).toHaveFocus();
+      await user.keyboard("{Control>}b{/Control}");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(sent).toEqual([]);
+    });
   });
 });

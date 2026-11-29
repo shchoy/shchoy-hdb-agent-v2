@@ -6,7 +6,7 @@ import type { UserCtx } from "@/lib/events";
 import { SettingsIcon, SignOutIcon } from "./icons";
 import { useSettings } from "./SettingsContext";
 import styles from "./shell.module.css";
-import { Tooltip } from "./Tooltip";
+import { IconButton, Tooltip } from "./Tooltip";
 
 /** The sidebar's last row (#123): the officer's name, then Settings and Sign out as small icon controls. */
 export function Footer({ user, settingsCurrent, onNavigate }: { user: UserCtx; settingsCurrent: boolean; onNavigate(): void }) {
@@ -32,20 +32,16 @@ export function Footer({ user, settingsCurrent, onNavigate }: { user: UserCtx; s
             href="/settings"
             aria-labelledby={id}
             aria-current={settingsCurrent ? "page" : undefined}
-            className={styles.footerAction}
+            className={styles.iconControl}
             onClick={onNavigate}
           >
             <SettingsIcon />
           </Link>
         )}
       </Tooltip>
-      <Tooltip label="Sign out">
-        {(id) => (
-          <button type="button" aria-labelledby={id} className={styles.footerAction} onClick={() => void signOut()}>
-            <SignOutIcon />
-          </button>
-        )}
-      </Tooltip>
+      <IconButton label="Sign out" onClick={() => void signOut()}>
+        <SignOutIcon />
+      </IconButton>
     </div>
   );
 }

@@ -50,7 +50,8 @@ export async function signIn(page: Page, name: Persona): Promise<void> {
   }).toPass({ timeout: 30_000 });
   await visit(page, "/");
   await expect(page.getByRole("heading", { name: "Ask the Super-Librarian" })).toBeVisible();
-  await expect(page.getByText(`Signed in as ${name}`)).toBeVisible();
+  // In the sidebar's footer, which the officer may have hidden (#126).
+  await expect(page.getByText(`Signed in as ${name}`)).toBeAttached();
 }
 
 /** Opens a page and waits until it has loaded its data and React has hydrated it (the dev server compiles on first
@@ -132,8 +133,14 @@ export function openConversation(page: Page): Locator {
     .last();
 }
 
-/** Every setting's default (#123, #124). */
-const DEFAULT_SETTINGS = { theme: "system", chat_text_size: 100, chat_font: "hanken", color_scheme: "orange" } as const;
+/** Every setting's default (#123, #124, #125, #126). */
+const DEFAULT_SETTINGS = {
+  theme: "system",
+  chat_text_size: 100,
+  chat_font: "hanken",
+  color_scheme: "orange",
+  sidebar: "shown",
+} as const;
 
 /** Saves settings for the signed-in officer through the BFF, which also rewrites the cookie copy the next page's
  * first paint uses. */

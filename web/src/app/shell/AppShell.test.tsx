@@ -56,12 +56,48 @@ describe("App shell", () => {
     expect(screen.getByRole("main")).toHaveTextContent("Tasks screen");
   });
 
-  it("shows the signed-in persona with sign-out", () => {
+  it("ends with only the officer's name, a Settings icon link and a Sign out icon button, each with a tooltip (#123)", () => {
     api();
     render(inShell(<p>screen</p>));
 
-    expect(screen.getByText(/Signed in as/)).toHaveTextContent(`Signed in as ${OFFICER.name}`);
+    expect(screen.getByText(OFFICER.name)).toHaveTextContent(`Signed in as ${OFFICER.name}`); // "Signed in as" for screen readers only
+    expect(screen.queryByText(new RegExp(OFFICER.title))).toBeNull();
+    expect(screen.queryByText(/Officer$/)).toBeNull(); // no role
+    const settings = screen.getByRole("link", { name: "Settings" });
+    expect(settings).toHaveAttribute("href", "/settings");
+    expect(settings).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    expect(screen.getAllByRole("tooltip").map((t) => t.textContent)).toEqual(["Settings", "Sign out"]);
+  });
+
+  it("marks Settings as the current page while on it", () => {
+    api();
+    navigation.pathname = "/settings";
+    render(inShell(<p>Settings screen</p>));
+
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
+    expect(within(sidebarNav()).queryByRole("link", { current: "page" })).toBeNull();
+  });
+
+  it("signs out and goes to the sign-in page", async () => {
+    api();
+    let signedOut = false;
+    server.use(
+      http.delete("/api/session", () => {
+        signedOut = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    server.use(http.get("/api/settings", () => HttpResponse.json({ theme: "dark" })));
+    const user = userEvent.setup();
+    render(inShell(<p>screen</p>, OFFICER, { theme: "dark" }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+
+    await waitFor(() => expect(navigation.push).toHaveBeenCalledWith("/sign-in"));
+    expect(signedOut).toBe(true);
+    expect(document.documentElement.dataset.theme).toBeUndefined(); // the sign-in page follows the OS (#123)
   });
 
   it("counts the approvals waiting for the officer, as many as the inbox lists", async () => {

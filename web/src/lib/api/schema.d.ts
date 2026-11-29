@@ -41,6 +41,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Settings
+         * @description Your own settings (#123): what you saved, else the defaults.
+         */
+        get: operations["get_settings_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Save Settings
+         * @description Save the settings named (the others keep their saved values); your settings after the save.
+         */
+        patch: operations["save_settings_settings_patch"];
+        trace?: never;
+    };
     "/threads": {
         parameters: {
             query?: never;
@@ -1568,6 +1592,18 @@ export interface components {
              */
             removed: boolean;
         };
+        /**
+         * OfficerSettings
+         * @description Everything an officer can set, each with the value they saved, else its default.
+         */
+        OfficerSettings: {
+            /**
+             * Theme
+             * @default system
+             * @enum {string}
+             */
+            theme: "light" | "dark" | "system";
+        };
         /** OutboxItem */
         OutboxItem: {
             /** Item Id */
@@ -1904,6 +1940,14 @@ export interface components {
              * @default []
              */
             memories: components["schemas"]["MemoryHit"][];
+        };
+        /**
+         * SettingsUpdate
+         * @description The settings to change. One left out (or null) keeps its saved value; an unknown one is refused.
+         */
+        SettingsUpdate: {
+            /** Theme */
+            theme?: ("light" | "dark" | "system") | null;
         };
         /**
          * Side
@@ -2922,6 +2966,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserCtx"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_settings_settings_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Staff ID forwarded by the BFF */
+                "x-plg-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfficerSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_settings_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Staff ID forwarded by the BFF */
+                "x-plg-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfficerSettings"];
                 };
             };
             /** @description Validation Error */

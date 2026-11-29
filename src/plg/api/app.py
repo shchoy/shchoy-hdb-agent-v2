@@ -36,6 +36,7 @@ from plg.defects.tickets import LocalTicketSystem, Ticket
 from plg.doccheck import flow as doc_flow
 from plg.doccheck.checklists import load_checklists
 from plg.doccheck.model import Submission
+from plg.officer_settings import OfficerSettings, SettingsStore, SettingsUpdate
 from plg.ontology.changes import GlossaryChanges
 from plg.ontology.glossary import load_glossary
 from plg.ontology.vocab import load_vocab
@@ -324,6 +325,7 @@ def create_app(
     )
     drafts = DraftStore()
     threads = ThreadStore(settings.threads_db)
+    officer_settings = SettingsStore(settings.threads_db)
     runs = RunRegistry(tracer)
     outbox = LocalOutbox(settings.outbox_dir)
     audit = AuditLog(settings.audit_log)
@@ -376,6 +378,16 @@ def create_app(
     @app.get("/me")
     async def me(user: User) -> UserCtx:
         return user
+
+    @app.get("/settings")
+    async def get_settings(user: User) -> OfficerSettings:
+        """Your own settings (#123): what you saved, else the defaults."""
+        return officer_settings.get(user.staff_id)
+
+    @app.patch("/settings")
+    async def save_settings(body: SettingsUpdate, user: User) -> OfficerSettings:
+        """Save the settings named (the others keep their saved values); your settings after the save."""
+        return officer_settings.update(user.staff_id, body)
 
     def owned(thread_id: str, user: UserCtx) -> None:
         """Someone else's thread looks exactly like one that doesn't exist."""

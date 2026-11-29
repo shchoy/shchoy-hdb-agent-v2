@@ -129,3 +129,20 @@ export function openConversation(page: Page): Locator {
     .filter({ has: page.locator('[aria-current="true"]') })
     .last();
 }
+
+/** Puts these personas' saved settings (#123) back to the defaults, so later tests on the shared server start from
+ * them. Signs the page's browser in as each in turn. */
+export async function resetSettings(page: Page, ...names: Persona[]): Promise<void> {
+  for (const name of names) {
+    // Retried, as in signIn: the dev server may reset a pooled connection.
+    await expect(async () => {
+      expect((await page.request.post("/api/session", { data: { staff_id: STAFF_IDS[name] } })).ok()).toBe(true);
+      expect((await page.request.patch("/api/settings", { data: { theme: "system" } })).ok()).toBe(true);
+    }).toPass({ timeout: 30_000 });
+  }
+}
+
+/** The staff ID a persona signs in as. */
+export function staffId(name: Persona): string {
+  return STAFF_IDS[name];
+}

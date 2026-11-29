@@ -88,6 +88,7 @@
   --font-sans: var(--font-hanken), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --text-xs: 0.75rem;
+  --text-sidebar: 0.8125rem; /* 13px (#123) */
   --text-sm: 0.875rem;
   --text-base: 1rem;
   --text-lg: 1.125rem;
@@ -130,7 +131,7 @@
   --content-width: 60rem;
 }
 
-/* The officer's saved choice (sidebar toggle) overrides the OS. */
+/* The officer's saved choice (Settings, #123) overrides the OS. */
 :root[data-theme="light"] {
   color-scheme: light;
 }

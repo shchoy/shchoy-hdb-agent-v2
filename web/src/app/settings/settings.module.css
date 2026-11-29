@@ -1,0 +1,92 @@
+/* The Settings screen (#123): a section per group of settings, each setting a labelled control with a hint. */
+
+.section {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 32rem;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.section h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.setting {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.label {
+  font-weight: var(--weight-semibold);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* Light / Dark / System as a segmented control (native radios, visible focus). */
+.choices {
+  display: flex;
+  max-width: 20rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.choice {
+  position: relative;
+  flex: 1;
+  text-align: center;
+  cursor: pointer;
+}
+
+.choice + .choice {
+  border-left: 1px solid var(--color-border-strong);
+}
+
+.choice input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choice span {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.choice:hover span {
+  background: var(--color-surface-raised);
+}
+
+.choice input:checked + span {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: var(--weight-semibold);
+}
+
+.choice input:focus-visible + span {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
+.status {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* Kept in the page while empty (a live region must exist before it speaks); no space taken. */
+.status:empty {
+  margin: 0;
+}

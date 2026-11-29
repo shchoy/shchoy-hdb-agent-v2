@@ -1,5 +1,6 @@
 """Officer settings (#123): GET /settings and PATCH /settings save the signed-in officer's own app settings (the
-Light / Dark / System theme; the Ask conversation's text size and font, #124; the colour scheme, #125) in plg-api, so they follow the officer
+Light / Dark / System theme; the Ask conversation's text size and font, #124; the colour scheme, #125; the sidebar
+shown or hidden, #126) in plg-api, so they follow the officer
 to any browser. A save names only the settings it changes; the rest keep their saved values. Another officer's
 settings are never read or written."""
 
@@ -15,7 +16,7 @@ from tests.conftest import USER, Api
 from tests.test_rename_delete_api import OTHER
 
 
-DEFAULTS = {"theme": "system", "chat_text_size": 100, "chat_font": "hanken", "color_scheme": "orange"}
+DEFAULTS = {"theme": "system", "chat_text_size": 100, "chat_font": "hanken", "color_scheme": "orange", "sidebar": "shown"}
 
 
 def settings(api: Api, headers: dict[str, str] = USER) -> Any:
@@ -162,4 +163,38 @@ def test_an_unknown_colour_scheme_is_refused_and_one_no_longer_offered_reads_as_
 
     with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute("UPDATE plg_settings SET value = '\"sepia\"' WHERE name = 'color_scheme'")
+    assert settings(api) == DEFAULTS
+
+
+def test_the_sidebar_is_shown_until_the_officer_hides_it_and_stays_hidden_after_a_restart(
+    make_api: Callable[..., Api], tmp_path: Path
+) -> None:
+    """#126: on a desktop the officer can hide the sidebar; the choice is saved on its own, beside the others."""
+    db = tmp_path / "settings.sqlite"
+    first = make_api(threads_db=db)
+    assert settings(first)["sidebar"] == "shown"
+    save(first, {"theme": "dark", "color_scheme": "blue"})
+
+    assert save(first, {"sidebar": "hidden"}).json() == {**DEFAULTS, "theme": "dark", "color_scheme": "blue", "sidebar": "hidden"}
+    assert settings(first, OTHER)["sidebar"] == "shown"
+
+    first.client.__exit__(None, None, None)
+    again = make_api(threads_db=db)
+    assert settings(again) == {**DEFAULTS, "theme": "dark", "color_scheme": "blue", "sidebar": "hidden"}
+    assert save(again, {"sidebar": "shown"}).json() == {**DEFAULTS, "theme": "dark", "color_scheme": "blue"}
+
+
+def test_an_unknown_sidebar_choice_is_refused_and_one_no_longer_offered_reads_as_shown(
+    make_api: Callable[..., Api], tmp_path: Path
+) -> None:
+    db = tmp_path / "settings.sqlite"
+    api = make_api(threads_db=db)
+    save(api, {"sidebar": "hidden"})
+
+    for choice in ("collapsed", "Hidden", True, 0, ""):
+        assert save(api, {"sidebar": choice}).status_code == 422
+    assert settings(api)["sidebar"] == "hidden"
+
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("UPDATE plg_settings SET value = '\"rail\"' WHERE name = 'sidebar'")
     assert settings(api) == DEFAULTS

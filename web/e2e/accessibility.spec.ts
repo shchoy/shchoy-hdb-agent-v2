@@ -457,5 +457,36 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
       expect(await seriousViolations(page)).toEqual([]);
     });
+
+    test.describe("with the sidebar hidden (#126)", () => {
+      test.afterEach(({ page }) => resetSettings(page, OFFICER));
+
+      test("Show menu, Search and New conversation at the top left with a tooltip shown, a cited answer, search opened from there, the Library", async ({
+        page,
+      }) => {
+        await signIn(page, OFFICER);
+        await page.getByRole("button", { name: "Hide menu", exact: true }).click();
+        const show = page.getByRole("button", { name: "Show menu", exact: true });
+        await expect(show).toBeFocused();
+        await expect(page.locator("#app-sidebar")).toBeHidden();
+        await page.keyboard.press("Tab"); // by keyboard, so the tooltip shows on focus
+        await page.keyboard.press("Shift+Tab");
+        await expect(page.getByRole("tooltip", { name: "Show menu" })).toBeVisible();
+        expect(await seriousViolations(page)).toEqual([]);
+
+        await askInNewConversation(page, QUESTION);
+        await expect(marker(answer(page), 1)).toBeVisible();
+        expect(await seriousViolations(page)).toEqual([]);
+
+        await page.getByRole("button", { name: "Search", exact: true }).click();
+        await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible();
+        expect(await seriousViolations(page)).toEqual([]);
+        await page.keyboard.press("Escape");
+
+        await visit(page, "/library");
+        await expect(page.locator("#app-sidebar")).toBeHidden();
+        expect(await seriousViolations(page)).toEqual([]);
+      });
+    });
   });
 }

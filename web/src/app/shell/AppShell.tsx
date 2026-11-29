@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ConversationHit, DocumentHit, Group, ThreadSummary, UserCtx } from "@/lib/events";
 import { ACTIVE_THREAD, ACTIVE_TURN } from "../runClient";
 import { collapsedSnapshot, parseCollapsed, saveCollapsed, subscribeCollapsed } from "./collapsedGroups";
@@ -16,6 +16,7 @@ import {
   MenuIcon,
   PlusIcon,
   SearchIcon,
+  SidebarIcon,
   TasksIcon,
 } from "./icons";
 import { ConversationItem } from "./ConversationItem";
@@ -23,9 +24,11 @@ import { Footer } from "./Footer";
 import { GroupSection, NewGroup } from "./GroupSection";
 import { DRAG_TYPE, moveThread, refusalDetail, type DragHandle, type DropZone } from "./menu";
 import { SearchDialog } from "./SearchDialog";
+import { useSettings } from "./SettingsContext";
 import { SourceDialog } from "./SourceDialog";
 import { ShellProvider, type ConversationControl, type Shell } from "./ShellContext";
 import styles from "./shell.module.css";
+import { IconButton } from "./Tooltip";
 
 const SECTIONS = [
   { href: "/", label: "Ask", Icon: AskIcon },
@@ -38,6 +41,15 @@ const SECTIONS = [
 
 /** Matches shell.module.css: below it the sidebar is a drawer. */
 const DRAWER_QUERY = "(max-width: 47.99rem)";
+
+/** The window is narrow enough that the sidebar is a drawer behind the Menu button. */
+function sidebarIsDrawer(): boolean {
+  return typeof window.matchMedia === "function" && window.matchMedia(DRAWER_QUERY).matches;
+}
+
+/** Ctrl/⌘K opens search (#107); Ctrl/⌘B hides or shows the sidebar (#126). */
+const SEARCH_KEYS = "Control+K Meta+K";
+const SIDEBAR_KEYS = "Control+B Meta+B";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -55,6 +67,8 @@ function current(pathname: string, href: string): boolean {
  * pinned conversations and groups (#102, in pin order; a pinned conversation shows only there), then their other groups
  * and the rest under Recent, then the officer's name with Settings and Sign out, #123) beside the screen. Conversations are dragged onto a group or Recent,
  * unpinned groups onto another to reorder them (#101); each has a menu way too. Below a tablet width the sidebar is a drawer behind a Menu button.
+ * On a desktop the officer can hide it (#126, Hide menu or Ctrl/⌘B, saved with their settings): Show menu, Search and
+ * New conversation then sit at the top left, and the screen has the full width.
  */
 export function AppShell({ user, children }: { user: UserCtx; children: ReactNode }) {
   const pathname = usePathname() ?? "/";
@@ -89,6 +103,15 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
   const control = useRef<ConversationControl | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLDivElement>(null);
+  const { settings, save } = useSettings();
+  /** Hidden on a desktop (#126): rendered from the settings' cookie copy, so the first paint is right. */
+  const sidebarHidden = settings.sidebar === "hidden";
+  const hideButton = useRef<HTMLButtonElement>(null);
+  const showButton = useRef<HTMLButtonElement>(null);
+  /** Show menu and its neighbours, while the sidebar is hidden. */
+  const collapsedBar = useRef<HTMLDivElement>(null);
+  /** The officer hid or showed the sidebar: once it has, focus moves to the toggle that brings it back. */
+  const toggled = useRef(false);
 
   const refresh = useCallback(() => {
     void fetch("/api/threads")
@@ -140,11 +163,15 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
     setDrawerOpen(false);
   }, []);
 
-  // A drawer left open while the window widens would leave the screen inert.
+  // A drawer left open while the window widens would leave the screen inert. Narrowed, Show menu and its neighbours
+  // (#126) give way to the Menu button, which takes the focus they had.
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
     const narrow = window.matchMedia(DRAWER_QUERY);
-    const onChange = () => !narrow.matches && setDrawerOpen(false);
+    const onChange = () => {
+      if (!narrow.matches) setDrawerOpen(false);
+      else if (collapsedBar.current?.contains(document.activeElement)) menuButton.current?.focus();
+    };
     narrow.addEventListener("change", onChange);
     return () => narrow.removeEventListener("change", onChange);
   }, []);
@@ -187,6 +214,24 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
     else sessionStorage.removeItem(ACTIVE_TURN);
     router.push("/");
   }
+
+  /** Hides or shows the sidebar on a desktop; below a tablet width it is the drawer, which this leaves alone. */
+  const toggleSidebar = useCallback(() => {
+    if (sidebarIsDrawer()) return;
+    toggled.current = true;
+    void save({ sidebar: sidebarHidden ? "shown" : "hidden" });
+  }, [sidebarHidden, save]);
+
+  // Hidden by the officer: focus on Show menu, where the sidebar's toggle was; shown: back on Hide menu, in the sidebar.
+  // Hidden otherwise (the background check found it hidden in another browser, or the drawer closed as the window
+  // widened) while focus was in it: Show menu takes it, rather than the page. Before the browser drops it (layout).
+  const sidebarGone = sidebarHidden && !drawerOpen;
+  useLayoutEffect(() => {
+    const asked = toggled.current;
+    toggled.current = false;
+    if (sidebarGone && (asked || drawer.current?.contains(document.activeElement))) showButton.current?.focus();
+    else if (!sidebarHidden && asked) hideButton.current?.focus();
+  }, [sidebarGone, sidebarHidden]);
 
   const openSearch = useCallback(() => {
     if (searching) return; // Ctrl/⌘K again: already open, its focus stays put
@@ -255,17 +300,23 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
     pick(hit.thread_id, hit.message_index);
   }
 
-  // Ctrl/⌘K opens the search dialog from anywhere in the app.
+  // From anywhere in the app: Ctrl/⌘K opens the search dialog; Ctrl/⌘B hides or shows the sidebar on a desktop
+  // (not behind a dialog, nor in a phone's window: the browser keeps the key there).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "k") {
         event.preventDefault();
         openSearch();
+      } else if (key === "b" && !event.shiftKey && !searching && !reading && !sidebarIsDrawer()) {
+        event.preventDefault();
+        if (!event.repeat) toggleSidebar();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openSearch]);
+  }, [openSearch, toggleSidebar, searching, reading]);
 
   useEffect(() => {
     if (!revealing) return;
@@ -434,6 +485,10 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
     () => /Mac|iPhone|iPad/.test(navigator.platform),
     () => false,
   );
+  const searchHint = mac ? "⌘K" : "Ctrl K";
+  const sidebarHint = mac ? "⌘B" : "Ctrl B";
+  /** The search dialog or a document opened from it is over the shell (modal). */
+  const behindDialog = searching || reading != null;
   const known = new Set(groups.map((g) => g.group_id));
   /** A conversation whose group is unknown here (e.g. deleted in another browser) is shown under Recent. */
   const groupOf = (t: ThreadSummary) => (t.group_id && known.has(t.group_id) ? t.group_id : null);
@@ -492,11 +547,11 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
 
   return (
     <ShellProvider value={shell}>
-      <div className={styles.shell}>
+      <div className={styles.shell} data-sidebar={settings.sidebar}>
         <a href="#content" className={styles.skip}>
           Skip to content
         </a>
-        <header className={styles.topbar} inert={drawerOpen || searching || reading != null || undefined}>
+        <header className={styles.topbar} inert={drawerOpen || behindDialog || undefined}>
           <button
             ref={menuButton}
             type="button"
@@ -511,6 +566,27 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
           <span className={styles.product}>PLG Super-Librarian</span>
         </header>
 
+        {sidebarHidden && (
+          <div ref={collapsedBar} className={styles.collapsed} inert={behindDialog || undefined}>
+            <IconButton
+              ref={showButton}
+              label="Show menu"
+              shortcut={sidebarHint}
+              keys={SIDEBAR_KEYS}
+              placement="below"
+              onClick={toggleSidebar}
+            >
+              <SidebarIcon />
+            </IconButton>
+            <IconButton label="Search" shortcut={searchHint} keys={SEARCH_KEYS} placement="below" onClick={openSearch}>
+              <SearchIcon />
+            </IconButton>
+            <IconButton label="New conversation" placement="below" unavailable={busy && onAsk} onClick={startNew}>
+              <PlusIcon />
+            </IconButton>
+          </div>
+        )}
+
         {drawerOpen && <div className={styles.backdrop} onClick={() => closeDrawer(true)} aria-hidden="true" />}
 
         <div
@@ -518,11 +594,24 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
           ref={drawer}
           className={styles.sidebar}
           data-open={drawerOpen || undefined}
-          inert={searching || reading != null || undefined}
+          hidden={sidebarGone}
+          inert={behindDialog || undefined}
           onKeyDown={onDrawerKey}
           {...(drawerOpen ? { role: "dialog", "aria-modal": true, "aria-label": "Menu" } : {})}
         >
           <div className={styles.brand}>
+            {!drawerOpen && (
+              <IconButton
+                ref={hideButton}
+                label="Hide menu"
+                shortcut={sidebarHint}
+                keys={SIDEBAR_KEYS}
+                placement="below"
+                onClick={toggleSidebar}
+              >
+                <SidebarIcon />
+              </IconButton>
+            )}
             <span className={styles.product}>PLG Super-Librarian</span>
             {drawerOpen && (
               <button type="button" className={styles.iconButton} onClick={() => closeDrawer(true)}>
@@ -532,10 +621,10 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
             )}
           </div>
 
-          <button type="button" className={styles.searchBox} onClick={openSearch} aria-keyshortcuts="Control+K Meta+K">
+          <button type="button" className={styles.searchBox} onClick={openSearch} aria-keyshortcuts={SEARCH_KEYS}>
             <SearchIcon />
             <span>Search</span>
-            <kbd aria-hidden="true">{mac ? "⌘K" : "Ctrl K"}</kbd>
+            <kbd aria-hidden="true">{searchHint}</kbd>
           </button>
 
           <button type="button" className={styles.newConversation} onClick={startNew} disabled={busy && onAsk}>
@@ -615,7 +704,7 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
           <Footer user={user} settingsCurrent={current(pathname, "/settings")} onNavigate={() => closeDrawer(false)} />
         </div>
 
-        <main id="content" className={styles.content} tabIndex={-1} inert={drawerOpen || searching || reading != null || undefined}>
+        <main id="content" className={styles.content} tabIndex={-1} inert={drawerOpen || behindDialog || undefined}>
           {children}
         </main>
 

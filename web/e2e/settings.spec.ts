@@ -6,6 +6,7 @@ import {
   ask,
   fontOf,
   resetSettings,
+  saveSettings,
   signIn,
   staffId,
   visit,
@@ -297,6 +298,111 @@ test.describe("the conversation's text size and font (#124)", () => {
   });
 });
 
+test.describe("hiding the sidebar (#126)", () => {
+  test.use({ colorScheme: "light", viewport: { width: 1280, height: 800 } });
+  test.afterEach(({ page }) => resetSettings(page, OFFICER));
+
+  const sidebar = (page: Page) => page.locator("#app-sidebar");
+  const showMenu = (page: Page) => page.getByRole("button", { name: "Show menu", exact: true });
+  const hideMenu = (page: Page) => page.getByRole("button", { name: "Hide menu", exact: true });
+  /** The shortcut's hint, as the officer's platform shows it. */
+  const sidebarHint = /^(Ctrl B|⌘B)$/;
+
+  /** How far the screen's centre is from the window's: 0 once it has the full width. */
+  function offCentre(page: Page) {
+    return page.locator("#content").evaluate((main) => {
+      const box = main.getBoundingClientRect();
+      return Math.abs(box.left + box.width / 2 - window.innerWidth / 2);
+    });
+  }
+
+  test("Hide menu gives the screen the full width; still hidden after a reload, from the first byte, and in another browser; Show menu brings it back", async ({
+    page,
+    browser,
+  }) => {
+    await signIn(page, OFFICER);
+    await expect(sidebar(page)).toBeVisible();
+    expect(await offCentre(page)).toBeGreaterThan(100);
+    await hideMenu(page).hover();
+    await expect(page.getByRole("tooltip", { name: "Hide menu" }).locator("kbd")).toHaveText(sidebarHint);
+
+    await savedAfter(page, () => hideMenu(page).click());
+
+    await expect(sidebar(page)).toBeHidden();
+    await expect(showMenu(page)).toBeFocused();
+    await showMenu(page).hover();
+    await expect(page.getByRole("tooltip", { name: "Show menu" }).locator("kbd")).toHaveText(sidebarHint);
+    await expect(page.getByRole("button", { name: "Search", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "New conversation", exact: true })).toBeVisible();
+    expect(await offCentre(page)).toBeLessThan(1);
+
+    await page.reload();
+    await expect(sidebar(page)).toBeHidden();
+    await expect(showMenu(page)).toBeVisible();
+    // Rendered by the server in the page's first byte, so a reload never shows the sidebar first.
+    expect(await firstByte(page, "/library")).toMatch(/<div[^>]*id="app-sidebar"[^>]*\shidden=""/);
+
+    // Another browser: hidden from the first paint; shown there, it is shown in the first one on its next load.
+    const elsewhere = await browser.newPage({ colorScheme: "light", viewport: { width: 1280, height: 800 } });
+    try {
+      await signIn(elsewhere, OFFICER);
+      await expect(sidebar(elsewhere)).toBeHidden();
+      expect(await firstByte(elsewhere, "/")).toMatch(/<div[^>]*id="app-sidebar"[^>]*\shidden=""/);
+      await savedAfter(elsewhere, () => showMenu(elsewhere).click());
+      await expect(sidebar(elsewhere)).toBeVisible();
+      await expect(hideMenu(elsewhere)).toBeFocused();
+    } finally {
+      await elsewhere.close();
+    }
+
+    await visit(page, "/library");
+    await expect(sidebar(page)).toBeVisible();
+    await expect(showMenu(page)).toHaveCount(0);
+  });
+
+  test("Ctrl/⌘B hides and shows it from anywhere; Ctrl/⌘K search opens while it is hidden", async ({ page }) => {
+    await signIn(page, OFFICER);
+    await page.getByLabel("Your question").focus();
+
+    await savedAfter(page, () => page.keyboard.press("ControlOrMeta+b"));
+    await expect(sidebar(page)).toBeHidden();
+    await expect(showMenu(page)).toBeFocused();
+
+    await page.getByLabel("Your question").focus();
+    await page.keyboard.press("ControlOrMeta+k");
+    const search = page.getByRole("dialog", { name: "Search" });
+    await expect(search.getByRole("combobox", { name: "Search" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(search).toHaveCount(0);
+    await expect(page.getByLabel("Your question")).toBeFocused();
+
+    await savedAfter(page, () => page.keyboard.press("ControlOrMeta+b"));
+    await expect(sidebar(page)).toBeVisible();
+    await expect(hideMenu(page)).toBeFocused();
+  });
+
+  test("at the narrowest desktop width, Show menu and its neighbours keep clear of the screen; a phone still has its Menu drawer", async ({
+    page,
+  }) => {
+    await signIn(page, OFFICER);
+    await saveSettings(page, { sidebar: "hidden" });
+    await page.setViewportSize({ width: 768, height: 800 });
+    await visit(page, "/library");
+    const heading = await page.getByRole("heading", { level: 1 }).boundingBox();
+    for (const name of ["Show menu", "Search", "New conversation"]) {
+      const button = await page.getByRole("button", { name, exact: true }).boundingBox();
+      expect(button!.y + button!.height).toBeLessThan(heading!.y);
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(showMenu(page)).toBeHidden();
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Menu" });
+    await expect(drawer.getByRole("navigation", { name: "Main" })).toBeVisible();
+    await expect(drawer.getByRole("button", { name: "Hide menu" })).toHaveCount(0);
+  });
+});
+
 test.describe("the compact sidebar", () => {
   for (const [label, viewport] of [
     ["on a desktop", { width: 1280, height: 800 }],
@@ -314,7 +420,7 @@ test.describe("the compact sidebar", () => {
       expect(await size(sidebar.getByRole("button", { name: "Search", exact: true }))).toBe("13px");
       expect(await size(sidebar.getByRole("button", { name: "New conversation" }))).toBe("13px");
       expect(await size(sidebar.getByText(`Signed in as ${OFFICER}`))).toBe("13px");
-      expect(await size(sidebar.locator("kbd"))).toBe("12px");
+      expect(await size(sidebar.getByRole("button", { name: "Search", exact: true }).locator("kbd"))).toBe("12px");
       await expect(sidebar.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
       await expect(sidebar.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
     });
@@ -372,6 +478,17 @@ test.describe("before any script runs", () => {
       ]);
       await page.goto("/library");
       expect(await primaryFill(page)).toBe(VIOLET);
+    });
+
+    test("the first paint has the sidebar the cookie copy hid (#126)", async ({ page, context, baseURL }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await context.addCookies([
+        { name: "plg_user", value: staffId(OFFICER), url: baseURL },
+        { name: "plg_settings", value: encodeURIComponent(JSON.stringify({ sidebar: "hidden" })), url: baseURL },
+      ]);
+      await page.goto("/library");
+      await expect(page.locator("#app-sidebar")).toBeHidden();
+      await expect(page.getByRole("button", { name: "Show menu", exact: true })).toBeVisible();
     });
 
     test("a choice saved in the retired per-browser theme cookie is not carried over", async ({ page, context, baseURL }) => {

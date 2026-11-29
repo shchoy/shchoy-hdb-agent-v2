@@ -15,6 +15,8 @@ export type ChatTextSize = OfficerSettings["chat_text_size"];
 export type ChatFont = OfficerSettings["chat_font"];
 /** The app's colour scheme (#125): its primary colour, in Light and Dark alike. */
 export type ColorScheme = OfficerSettings["color_scheme"];
+/** The sidebar on a desktop (#126): shown beside the screen, or hidden to give the screen the full width. */
+export type SidebarChoice = OfficerSettings["sidebar"];
 
 export const SETTINGS_COOKIE = "plg_settings";
 
@@ -23,6 +25,7 @@ export const DEFAULT_SETTINGS: OfficerSettings = {
   chat_text_size: 100,
   chat_font: "hanken",
   color_scheme: "orange",
+  sidebar: "shown",
 };
 
 /** The theme choices, in the order Settings offers them. */
@@ -37,6 +40,9 @@ export const CHAT_FONTS = ["hanken", "system", "serif", "rounded", "mono"] as co
 /** The colour schemes, in the order Settings offers them: Orange, the default, first (#125). */
 export const COLOR_SCHEMES = ["orange", "teal", "blue", "violet", "graphite"] as const satisfies readonly ColorScheme[];
 
+/** The sidebar choices (#126), set by Hide menu / Show menu (or Ctrl/⌘B), not on Settings. */
+export const SIDEBAR_CHOICES = ["shown", "hidden"] as const satisfies readonly SidebarChoice[];
+
 /** The size a step Smaller (-1) or Larger (+1) from `size` leads to; `size` itself at that end. */
 export function stepChatTextSize(size: ChatTextSize, step: -1 | 1): ChatTextSize {
   const at = CHAT_TEXT_SIZES.indexOf(size);
@@ -50,6 +56,7 @@ const settingsSchema = z
     chat_text_size: z.literal(CHAT_TEXT_SIZES).catch(DEFAULT_SETTINGS.chat_text_size),
     chat_font: z.enum(CHAT_FONTS).catch(DEFAULT_SETTINGS.chat_font),
     color_scheme: z.enum(COLOR_SCHEMES).catch(DEFAULT_SETTINGS.color_scheme),
+    sidebar: z.enum(SIDEBAR_CHOICES).catch(DEFAULT_SETTINGS.sidebar),
   })
   .catch(DEFAULT_SETTINGS);
 

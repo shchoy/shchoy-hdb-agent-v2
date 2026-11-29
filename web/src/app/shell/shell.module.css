@@ -49,9 +49,17 @@
 .brand {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
   padding: 0 var(--space-2);
+}
+
+.brand .product {
+  flex: 1;
+}
+
+/* Hidden by the officer on a desktop (#126); below 48rem the drawer still opens (no hidden attribute while open). */
+.sidebar[hidden] {
+  display: none;
 }
 
 .newConversation {
@@ -407,9 +415,10 @@
   font-weight: var(--weight-semibold);
 }
 
-/* [type="button"] beats globals.css' outlined buttons. */
-.footerAction,
-.footerAction[type="button"] {
+/* An icon-only control named by its tooltip: the footer's Settings and Sign out (#123), Hide menu / Show menu and
+   the controls beside Show menu (#126). [type="button"] beats globals.css' outlined buttons. */
+.iconControl,
+.iconControl[type="button"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -423,24 +432,24 @@
   text-decoration: none;
 }
 
-.footerAction:hover,
-.footerAction[type="button"]:hover:not(:disabled) {
+.iconControl:hover,
+.iconControl[type="button"]:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--color-surface-raised);
   color: var(--color-text);
 }
 
-.footerAction[aria-current="page"] {
+.iconControl[aria-current="page"] {
   background: var(--color-primary-tint-strong);
   color: var(--color-primary-hover);
 }
 
-.footerAction svg {
+.iconControl svg {
   width: 1.125rem;
   height: 1.125rem;
 }
 
 /* A tooltip naming an icon-only control (#123): above it, on hover and keyboard focus; Escape hides it. The
-   transparent bottom border bridges the gap, so the pointer can move onto it. */
+   transparent border bridges the gap, so the pointer can move onto it. Below it for controls at the top (#126). */
 .tipped {
   position: relative;
   display: inline-flex;
@@ -461,6 +470,21 @@
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   white-space: nowrap;
+}
+
+.tip[data-placement="below"] {
+  top: 100%;
+  bottom: auto;
+  left: 0;
+  right: auto;
+  border-top: var(--space-1) solid transparent;
+  border-bottom: 0;
+}
+
+/* The control's keyboard shortcut (#126), after its name. */
+.tip kbd {
+  margin-inline-start: var(--space-2);
+  font: inherit;
 }
 
 .tipped:hover:not([data-dismissed]) .tip,
@@ -484,6 +508,39 @@
 
 .content:focus {
   outline: none;
+}
+
+/* While the officer has hidden the sidebar on a desktop (#126): Show menu, Search and New conversation at the top
+   left, where Hide menu was, staying there as the screen scrolls; the screen takes the full width. Below 48rem the
+   phone's top bar and drawer are as ever. */
+.collapsed {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  .shell[data-sidebar="hidden"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .collapsed {
+    position: sticky;
+    top: var(--space-3);
+    z-index: 5;
+    justify-self: start;
+    display: flex;
+    gap: var(--space-1);
+    margin: var(--space-3) 0 0 var(--space-3);
+    padding: var(--space-1);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .shell[data-sidebar="hidden"] .content {
+    padding-top: var(--space-4);
+  }
 }
 
 .backdrop {

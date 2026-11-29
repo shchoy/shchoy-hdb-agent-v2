@@ -494,3 +494,24 @@ export async function deleteUpload(staffId: string, uploadId: string): Promise<{
   });
   return { status: response.status, body: error ?? null };
 }
+
+/** The officer's own settings (#123); plg-api's status and JSON body. */
+export async function getSettings(staffId: string): Promise<{ status: number; body: unknown }> {
+  const { data, error, response } = await client().GET("/settings", {
+    params: { header: { "x-plg-user": staffId } },
+  });
+  return { status: response.status, body: data ?? error };
+}
+
+/** Saves the settings `changes` names (the others keep their saved values); plg-api's status and JSON body (the
+ * officer's settings after the save, or a 422). */
+export async function saveSettings(
+  staffId: string,
+  changes: components["schemas"]["SettingsUpdate"],
+): Promise<{ status: number; body: unknown }> {
+  const { data, error, response } = await client().PATCH("/settings", {
+    params: { header: { "x-plg-user": staffId } },
+    body: changes,
+  });
+  return { status: response.status, body: data ?? error };
+}

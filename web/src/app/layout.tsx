@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
-import { currentTheme } from "@/lib/server/theme";
+import { currentSettings } from "@/lib/server/settings";
+import { themeOf } from "@/lib/settings";
 import "./globals.css";
 
 /** Hanken Grotesk (SIL OFL, fonts/HankenGrotesk-OFL.txt), self-hosted: no network at build or run time. */
@@ -21,10 +22,11 @@ export const metadata: Metadata = {
   description: "Answers PLG officers' questions",
 };
 
-/** A saved Light/Dark choice is rendered on <html data-theme> (no flash); without one, CSS follows the OS. */
+/** The officer's Light/Dark choice (the settings cookie copy, #123) is rendered on <html data-theme> (no flash);
+ * System, or signed out, CSS follows the OS. */
 export default async function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={hanken.variable} data-theme={await currentTheme()}>
+    <html lang="en" className={hanken.variable} data-theme={themeOf(await currentSettings())}>
       <body>{children}</body>
     </html>
   );

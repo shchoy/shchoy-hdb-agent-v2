@@ -3,11 +3,9 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { roleLabel, type ConversationHit, type DocumentHit, type Group, type ThreadSummary, type UserCtx } from "@/lib/events";
-import type { Theme } from "@/lib/theme";
+import type { ConversationHit, DocumentHit, Group, ThreadSummary, UserCtx } from "@/lib/events";
 import { ACTIVE_THREAD, ACTIVE_TURN } from "../runClient";
 import { collapsedSnapshot, parseCollapsed, saveCollapsed, subscribeCollapsed } from "./collapsedGroups";
-import { SignOutButton } from "../SignOutButton";
 import {
   ApprovalsIcon,
   AskIcon,
@@ -21,13 +19,13 @@ import {
   TasksIcon,
 } from "./icons";
 import { ConversationItem } from "./ConversationItem";
+import { Footer } from "./Footer";
 import { GroupSection, NewGroup } from "./GroupSection";
 import { DRAG_TYPE, moveThread, refusalDetail, type DragHandle, type DropZone } from "./menu";
 import { SearchDialog } from "./SearchDialog";
 import { SourceDialog } from "./SourceDialog";
 import { ShellProvider, type ConversationControl, type Shell } from "./ShellContext";
 import styles from "./shell.module.css";
-import { ThemeToggle } from "./ThemeToggle";
 
 const SECTIONS = [
   { href: "/", label: "Ask", Icon: AskIcon },
@@ -55,10 +53,10 @@ function current(pathname: string, href: string): boolean {
 /**
  * The signed-in app's frame: a left sidebar (product, New conversation, sections, pending-approvals count, the officer's
  * pinned conversations and groups (#102, in pin order; a pinned conversation shows only there), then their other groups
- * and the rest under Recent, theme toggle, persona) beside the screen. Conversations are dragged onto a group or Recent,
+ * and the rest under Recent, then the officer's name with Settings and Sign out, #123) beside the screen. Conversations are dragged onto a group or Recent,
  * unpinned groups onto another to reorder them (#101); each has a menu way too. Below a tablet width the sidebar is a drawer behind a Menu button.
  */
-export function AppShell({ user, theme, children }: { user: UserCtx; theme?: Theme; children: ReactNode }) {
+export function AppShell({ user, children }: { user: UserCtx; children: ReactNode }) {
   const pathname = usePathname() ?? "/";
   const router = useRouter();
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
@@ -614,17 +612,7 @@ export function AppShell({ user, theme, children }: { user: UserCtx; theme?: The
             </div>
           </nav>
 
-          <ThemeToggle theme={theme} />
-
-          <div className={styles.persona}>
-            <p>
-              Signed in as <strong>{user.name}</strong>
-            </p>
-            <p className={styles.role}>
-              {user.title} · {roleLabel(user.role)}
-            </p>
-            <SignOutButton />
-          </div>
+          <Footer user={user} settingsCurrent={current(pathname, "/settings")} onNavigate={() => closeDrawer(false)} />
         </div>
 
         <main id="content" className={styles.content} tabIndex={-1} inert={drawerOpen || searching || reading != null || undefined}>

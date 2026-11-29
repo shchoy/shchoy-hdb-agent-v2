@@ -360,11 +360,38 @@ for (const colorScheme of ["light", "dark"] as const) {
       await menu.click();
       const drawer = page.getByRole("dialog", { name: "Menu" });
       await expect(drawer.getByRole("link", { name: "Ask", exact: true })).toHaveAttribute("aria-current", "page");
+      // The footer (#123): the officer's name with Settings and Sign out, inside the drawer, its tooltip shown.
+      await expect(drawer.getByText(`Signed in as ${OFFICER}`)).toBeVisible();
+      await expect(drawer.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+      await drawer.getByRole("link", { name: "Settings", exact: true }).hover();
+      await expect(drawer.getByRole("tooltip", { name: "Settings" })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
       expect(await seriousViolations(page)).toEqual([]);
 
       await page.keyboard.press("Escape");
       await expect(drawer).toBeHidden();
       await expect(menu).toBeFocused();
+    });
+
+    test("settings screen, its tooltip shown, also on a phone (#123)", async ({ page }) => {
+      await signIn(page, OFFICER);
+      const cog = page.getByRole("link", { name: "Settings", exact: true });
+      await cog.click();
+      await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+      await expect(page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "System" })).toBeChecked();
+      await cog.focus(); // then by keyboard, so it is focus-visible
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      await expect(cog).toBeFocused();
+      await expect(page.getByRole("tooltip", { name: "Settings" })).toBeVisible();
+      expect(await seriousViolations(page)).toEqual([]);
+      await page.keyboard.press("Escape"); // dismissed, focus stays (WCAG 1.4.13)
+      await expect(page.getByRole("tooltip", { name: "Settings" })).toBeHidden();
+      await expect(cog).toBeFocused();
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+      expect(await seriousViolations(page)).toEqual([]);
     });
   });
 }

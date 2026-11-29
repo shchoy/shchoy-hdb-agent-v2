@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { AppShell } from "@/app/shell/AppShell";
+import { SettingsRoot } from "@/app/shell/SettingsContext";
 import type { UserCtx } from "@/lib/events";
-import type { Theme } from "@/lib/theme";
+import { DEFAULT_SETTINGS, type OfficerSettings } from "@/lib/settings";
 
 /** The persona the shell tests sign in as (S05, as in the plg-api tests). */
 export const OFFICER: UserCtx = {
@@ -15,12 +16,13 @@ export const OFFICER: UserCtx = {
 
 /**
  * A screen inside the app shell, as the (shell) layout renders it. Test files mock `next/navigation`
- * (usePathname, useRouter): there is no App Router under Vitest. `theme` = the saved choice the server read.
+ * (usePathname, useRouter): there is no App Router under Vitest. `settings` = the cookie copy the server read (#123);
+ * the background check then asks GET /api/settings (msw.ts answers the defaults unless a test says otherwise).
  */
-export function inShell(screen: ReactNode, user: UserCtx = OFFICER, theme?: Theme) {
+export function inShell(screen: ReactNode, user: UserCtx = OFFICER, settings: OfficerSettings = DEFAULT_SETTINGS) {
   return (
-    <AppShell user={user} theme={theme}>
-      {screen}
-    </AppShell>
+    <SettingsRoot initial={settings}>
+      <AppShell user={user}>{screen}</AppShell>
+    </SettingsRoot>
   );
 }

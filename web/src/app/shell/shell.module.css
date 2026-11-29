@@ -42,6 +42,8 @@
   padding: var(--space-4) var(--space-3);
   background: var(--color-surface);
   border-right: 1px solid var(--color-border);
+  /* Compact (#123): section links, headings, conversations, Search, New conversation; badges and hints stay smaller. */
+  font-size: var(--text-sidebar);
 }
 
 .brand {
@@ -118,17 +120,12 @@
   text-align: center;
 }
 
-/* The list scrolls inside its own area so it never spills over Theme and the persona below it;
+/* The list scrolls inside its own area so it never spills over the footer below it;
    on a very short window it keeps a usable height and the sidebar itself scrolls. */
 .conversations {
   flex: 1;
   min-height: 8rem;
   overflow-y: auto;
-}
-
-.theme,
-.persona {
-  flex-shrink: 0;
 }
 
 .groupHeading {
@@ -145,10 +142,13 @@
   color: var(--color-text-muted);
 }
 
+.sidebar .groupHeading {
+  font-size: var(--text-sidebar);
+}
+
 .empty {
   margin: 0;
   padding: 0 var(--space-3);
-  font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
 
@@ -180,7 +180,6 @@
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-text);
-  font-size: var(--text-sm);
   font-weight: var(--weight-regular);
 }
 
@@ -237,7 +236,6 @@
   border: 0;
   background: transparent;
   color: var(--color-text);
-  font-size: var(--text-sm);
 }
 
 .menu button:focus-visible {
@@ -249,7 +247,6 @@
   display: grid;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  font-size: var(--text-sm);
 }
 
 .confirm {
@@ -290,7 +287,6 @@
 }
 
 .rowActions button {
-  font-size: var(--text-sm);
 }
 
 /* Conversation groups (#100): a disclosure row per group, its conversations indented below it. */
@@ -312,7 +308,7 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-size: var(--text-sm);
+  font-size: var(--text-sidebar);
 }
 
 .toggle {
@@ -325,7 +321,6 @@
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-text);
-  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   text-align: left;
 }
@@ -381,7 +376,6 @@
   gap: var(--space-2);
   margin: 0 0 var(--space-3);
   padding: var(--space-1) var(--space-3);
-  font-size: var(--text-sm);
 }
 
 .newGroup svg {
@@ -393,25 +387,85 @@
   padding: 0 var(--space-3);
 }
 
-.persona {
-  display: grid;
+/* The footer (#123): the officer's name, then Settings and Sign out as small icon controls with tooltips. */
+.footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
   gap: var(--space-1);
-  padding: var(--space-3);
+  padding: var(--space-2) 0 0 var(--space-3);
   border-top: 1px solid var(--color-border);
-  font-size: var(--text-sm);
 }
 
-.persona p {
+.officer {
+  flex: 1;
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-semibold);
 }
 
-.persona button {
-  justify-self: start;
-  margin-top: var(--space-1);
-}
-
-.role {
+/* [type="button"] beats globals.css' outlined buttons. */
+.footerAction,
+.footerAction[type="button"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
   color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.footerAction:hover,
+.footerAction[type="button"]:hover:not(:disabled) {
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}
+
+.footerAction[aria-current="page"] {
+  background: var(--color-primary-tint-strong);
+  color: var(--color-primary-hover);
+}
+
+.footerAction svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* A tooltip naming an icon-only control (#123): above it, on hover and keyboard focus; Escape hides it. The
+   transparent bottom border bridges the gap, so the pointer can move onto it. */
+.tipped {
+  position: relative;
+  display: inline-flex;
+}
+
+.tip {
+  display: none;
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  z-index: 3;
+  padding: var(--space-1) var(--space-2);
+  border-bottom: var(--space-1) solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--color-text);
+  background-clip: padding-box;
+  color: var(--color-bg);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.tipped:hover:not([data-dismissed]) .tip,
+.tipped:has(:focus-visible):not([data-dismissed]) .tip {
+  display: block;
 }
 
 .iconButton {
@@ -483,66 +537,6 @@
   }
 }
 
-/* Theme: Light / Dark / System as a segmented control (native radios, visible focus). */
-.theme {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-3);
-  border-top: 1px solid var(--color-border);
-  font-size: var(--text-sm);
-}
-
-.themeLabel {
-  color: var(--color-text-muted);
-}
-
-.themeChoices {
-  display: flex;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-.themeChoice {
-  position: relative;
-  flex: 1;
-  text-align: center;
-  cursor: pointer;
-}
-
-.themeChoice + .themeChoice {
-  border-left: 1px solid var(--color-border-strong);
-}
-
-.themeChoice input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.themeChoice span {
-  display: block;
-  padding: var(--space-1) var(--space-2);
-  color: var(--color-text);
-}
-
-.themeChoice:hover span {
-  background: var(--color-surface-raised);
-}
-
-.themeChoice input:checked + span {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-  font-weight: var(--weight-semibold);
-}
-
-.themeChoice input:focus-visible + span {
-  outline: 3px solid var(--color-focus);
-  outline-offset: -3px;
-}
-
 /* Drag and drop (#101): while a row is dragged, where it can go is outlined; the one it is over is tinted. */
 .group[data-drop="available"],
 .recent[data-drop="available"] {
@@ -577,7 +571,6 @@
   border-radius: var(--radius-md);
   background: var(--color-bg);
   color: var(--color-text-muted);
-  font-size: var(--text-sm);
   font-weight: var(--weight-regular);
   text-align: left;
 }

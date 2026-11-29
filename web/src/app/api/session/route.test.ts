@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { http, HttpResponse } from "msw";
 import { DELETE, POST } from "@/app/api/session/route";
+import { setCookie } from "@/test/cookies";
 import { server } from "@/test/msw";
 import { PLG_API, personasApi } from "@/test/plg-api";
 
@@ -15,9 +17,15 @@ function signIn(body: unknown): Promise<Response> {
   );
 }
 
+/** Each persona's settings as plg-api holds them (#123). */
+const SAVED: Record<string, { theme: string }> = { S01: { theme: "dark" }, S04: { theme: "light" } };
+
 beforeEach(() => {
   vi.stubEnv("PLG_API_URL", PLG_API);
-  server.use(personasApi);
+  server.use(
+    personasApi,
+    http.get(`${PLG_API}/settings`, ({ request }) => HttpResponse.json(SAVED[request.headers.get("x-plg-user") ?? ""] ?? null)),
+  );
 });
 
 describe("POST /api/session", () => {
@@ -30,6 +38,30 @@ describe("POST /api/session", () => {
     expect(cookie).toMatch(/HttpOnly/i);
     expect(cookie).toMatch(/SameSite=lax/i);
     expect(cookie).toMatch(/Path=\//);
+  });
+
+  it("loads that officer's settings into the cookie copy, so switching persona switches settings (#123)", async () => {
+    const first = await signIn({ staff_id: "S04" });
+    expect(JSON.parse(setCookie(first, "plg_settings")!.value)).toEqual({ theme: "light" });
+    expect(setCookie(first, "plg_settings")!.attributes).toMatch(/HttpOnly/i);
+
+    const second = await signIn({ staff_id: "S01" });
+    expect(JSON.parse(setCookie(second, "plg_settings")!.value)).toEqual({ theme: "dark" });
+  });
+
+  it("retires the old per-browser theme cookie: a choice saved there is not carried over (#123)", async () => {
+    const response = await signIn({ staff_id: "S04" });
+
+    expect(setCookie(response, "plg_theme")).toEqual({ value: "", attributes: expect.stringMatching(/Expires=Thu, 01 Jan 1970/i) });
+  });
+
+  it("signs in with the default settings when plg-api can't give them", async () => {
+    server.use(http.get(`${PLG_API}/settings`, () => HttpResponse.error()));
+
+    const response = await signIn({ staff_id: "S04" });
+
+    expect(response.status).toBe(204);
+    expect(setCookie(response, "plg_settings")).toEqual({ value: "", attributes: expect.stringMatching(/Max-Age=0/i) });
   });
 
   it("rejects an unknown persona without setting a cookie", async () => {
@@ -53,5 +85,11 @@ describe("DELETE /api/session", () => {
 
     expect(response.status).toBe(204);
     expect(response.headers.get("set-cookie")).toMatch(/^plg_user=;.*(Max-Age=0|Expires=Thu, 01 Jan 1970)/i);
+  });
+
+  it("clears the settings cookie copy (#123)", async () => {
+    const response = await DELETE();
+
+    expect(setCookie(response, "plg_settings")).toEqual({ value: "", attributes: expect.stringMatching(/Max-Age=0/i) });
   });
 });

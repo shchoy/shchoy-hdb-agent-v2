@@ -19,6 +19,28 @@ function background(page: Page) {
   return page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 }
 
+/** The colour scheme's fills as the officer sees them (#125, globals.css --color-primary-fill): Orange's in the
+ * light and dark theme, and a few others'. */
+const ORANGE = "rgb(255, 153, 0)";
+const ORANGE_DARK = "rgb(255, 168, 51)";
+const BLUE = "rgb(29, 95, 191)";
+const BLUE_DARK = "rgb(127, 173, 245)";
+const VIOLET = "rgb(109, 63, 192)";
+
+/** Orange's deeper orange: its colour as text and lines (links, focus, button edges). */
+const ORANGE_LINE = "rgb(166, 77, 0)";
+
+/** The sidebar's main action, filled in the scheme's colour. */
+function primaryFill(page: Page) {
+  return page
+    .getByRole("button", { name: "New conversation", exact: true })
+    .evaluate((button) => getComputedStyle(button).backgroundColor);
+}
+
+function schemeChoice(page: Page, name: "Orange" | "Teal" | "Blue" | "Violet" | "Graphite") {
+  return page.getByRole("main").getByRole("radiogroup", { name: "Colour" }).getByRole("radio", { name });
+}
+
 function themeChoice(page: Page, name: "Light" | "Dark" | "System") {
   return page.getByRole("main").getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name });
 }
@@ -48,6 +70,7 @@ async function switchPersona(page: Page, name: string) {
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await expect.poll(() => background(page)).toBe(LIGHT);
+  await expect(page.locator("html")).toHaveAttribute("data-color-scheme", "orange");
   await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
   await expect(page.getByRole("heading", { name: "Ask the Super-Librarian" })).toBeVisible();
   await page.waitForLoadState("networkidle");
@@ -59,18 +82,20 @@ async function firstByte(page: Page, path: string) {
 }
 
 test.describe("with no saved choice", () => {
-  for (const [colorScheme, expected] of [
-    ["light", LIGHT],
-    ["dark", DARK],
+  for (const [colorScheme, expected, orange] of [
+    ["light", LIGHT, ORANGE],
+    ["dark", DARK, ORANGE_DARK],
   ] as const) {
     test.describe(`on a ${colorScheme} OS`, () => {
       test.use({ colorScheme });
 
-      test(`the app is ${colorScheme}`, async ({ page }) => {
+      test(`the app is ${colorScheme}, in Orange (#125)`, async ({ page }) => {
         await signIn(page, OFFICER);
         await openSettings(page);
         await expect(themeChoice(page, "System")).toBeChecked();
+        await expect(schemeChoice(page, "Orange")).toBeChecked();
         expect(await background(page)).toBe(expected);
+        expect(await primaryFill(page)).toBe(orange);
       });
     });
   }
@@ -148,6 +173,46 @@ test.describe("on a light OS", () => {
     await signIn(page, OTHER_OFFICER);
     await openSettings(page);
     await expect(themeChoice(page, "Light")).toBeChecked();
+  });
+});
+
+test.describe("colour schemes (#125)", () => {
+  test.use({ colorScheme: "light" });
+  test.afterEach(({ page }) => resetSettings(page, OFFICER));
+
+  test("the sign-in page is Orange; a scheme chosen on Settings recolours every screen at once, in Light and Dark, and is still there after a reload", async ({
+    page,
+  }) => {
+    await visit(page, "/sign-in");
+    // The persona buttons are edged in Orange's deeper orange (its colour as text and lines).
+    expect(
+      await page
+        .getByRole("button", { name: new RegExp(`^${OFFICER}`) })
+        .evaluate((button) => getComputedStyle(button).borderTopColor),
+    ).toBe(ORANGE_LINE);
+
+    await signIn(page, OFFICER);
+    await openSettings(page);
+    await expect(schemeChoice(page, "Orange")).toBeChecked();
+    expect(await primaryFill(page)).toBe(ORANGE);
+
+    await savedAfter(page, () => schemeChoice(page, "Blue").check());
+    expect(await primaryFill(page)).toBe(BLUE);
+    await expect(page.getByRole("status", { name: "Settings updates" })).toBeEmpty();
+
+    await visit(page, "/library");
+    expect(await primaryFill(page)).toBe(BLUE);
+    // Rendered by the server in the page's first byte, so a reload never paints Orange first.
+    expect(await firstByte(page, "/library")).toMatch(/<html[^>]*data-color-scheme="blue"/);
+
+    // Dark keeps the scheme, in its own lightened colours.
+    await visit(page, "/settings");
+    await choose(page, "Dark");
+    expect(await primaryFill(page)).toBe(BLUE_DARK);
+    await page.reload();
+    await expect(schemeChoice(page, "Blue")).toBeChecked();
+    await expect(themeChoice(page, "Dark")).toBeChecked();
+    expect(await primaryFill(page)).toBe(BLUE_DARK);
   });
 });
 
@@ -298,6 +363,15 @@ test.describe("before any script runs", () => {
       expect((await fontOf(page.locator("#app-sidebar").getByRole("link", { name: "Library", exact: true }))).size).toBe(
         "13px",
       );
+    });
+
+    test("the first paint has the cookie copy's colour scheme (#125)", async ({ page, context, baseURL }) => {
+      await context.addCookies([
+        { name: "plg_user", value: staffId(OFFICER), url: baseURL },
+        { name: "plg_settings", value: encodeURIComponent(JSON.stringify({ color_scheme: "violet" })), url: baseURL },
+      ]);
+      await page.goto("/library");
+      expect(await primaryFill(page)).toBe(VIOLET);
     });
 
     test("a choice saved in the retired per-browser theme cookie is not carried over", async ({ page, context, baseURL }) => {

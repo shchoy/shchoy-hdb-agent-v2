@@ -1,5 +1,5 @@
 """Officer settings (#123): GET /settings and PATCH /settings save the signed-in officer's own app settings (the
-Light / Dark / System theme; the Ask conversation's text size and font, #124) in plg-api, so they follow the officer
+Light / Dark / System theme; the Ask conversation's text size and font, #124; the colour scheme, #125) in plg-api, so they follow the officer
 to any browser. A save names only the settings it changes; the rest keep their saved values. Another officer's
 settings are never read or written."""
 
@@ -15,7 +15,7 @@ from tests.conftest import USER, Api
 from tests.test_rename_delete_api import OTHER
 
 
-DEFAULTS = {"theme": "system", "chat_text_size": 100, "chat_font": "hanken"}
+DEFAULTS = {"theme": "system", "chat_text_size": 100, "chat_font": "hanken", "color_scheme": "orange"}
 
 
 def settings(api: Api, headers: dict[str, str] = USER) -> Any:
@@ -106,9 +106,9 @@ def test_the_chat_text_size_steps_and_font_are_saved_with_the_theme(make_api: Ca
         assert save(first, {"chat_font": font}).json()["chat_font"] == font
 
     save(first, {"chat_text_size": 112.5, "chat_font": "serif"})
-    assert save(first, {"theme": "light"}).json() == {"theme": "light", "chat_text_size": 112.5, "chat_font": "serif"}
+    assert save(first, {"theme": "light"}).json() == {**DEFAULTS, "theme": "light", "chat_text_size": 112.5, "chat_font": "serif"}
     first.client.__exit__(None, None, None)
-    assert settings(make_api(threads_db=db)) == {"theme": "light", "chat_text_size": 112.5, "chat_font": "serif"}
+    assert settings(make_api(threads_db=db)) == {**DEFAULTS, "theme": "light", "chat_text_size": 112.5, "chat_font": "serif"}
 
 
 def test_a_chat_text_size_between_the_steps_or_an_unknown_font_is_refused(api: Api) -> None:
@@ -130,3 +130,36 @@ def test_a_saved_value_no_longer_offered_falls_back_to_its_default(make_api: Cal
         conn.execute("UPDATE plg_settings SET value = '\"fancy\"' WHERE name = 'chat_font'")
 
     assert settings(api) == {**DEFAULTS, "theme": "dark"}
+
+
+def test_the_colour_scheme_is_orange_until_the_officer_picks_another_and_is_kept_beside_the_theme(
+    make_api: Callable[..., Api], tmp_path: Path
+) -> None:
+    """#125: five colour schemes, Orange the default; each is saved on its own (Light / Dark stays as it was) and
+    kept across a restart."""
+    db = tmp_path / "settings.sqlite"
+    first = make_api(threads_db=db)
+    assert settings(first)["color_scheme"] == "orange"
+    save(first, {"theme": "dark"})
+
+    for scheme in ("teal", "blue", "violet", "graphite", "orange", "violet"):
+        assert save(first, {"color_scheme": scheme}).json() == {**DEFAULTS, "theme": "dark", "color_scheme": scheme}
+
+    first.client.__exit__(None, None, None)
+    assert settings(make_api(threads_db=db)) == {**DEFAULTS, "theme": "dark", "color_scheme": "violet"}
+
+
+def test_an_unknown_colour_scheme_is_refused_and_one_no_longer_offered_reads_as_orange(
+    make_api: Callable[..., Api], tmp_path: Path
+) -> None:
+    db = tmp_path / "settings.sqlite"
+    api = make_api(threads_db=db)
+    save(api, {"color_scheme": "graphite"})
+
+    for scheme in ("dark", "red", "Teal", "", 3):
+        assert save(api, {"color_scheme": scheme}).status_code == 422
+    assert settings(api)["color_scheme"] == "graphite"
+
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("UPDATE plg_settings SET value = '\"sepia\"' WHERE name = 'color_scheme'")
+    assert settings(api) == DEFAULTS

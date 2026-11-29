@@ -89,17 +89,19 @@ describe("App shell", () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    const dark = { ...DEFAULT_SETTINGS, theme: "dark" } as const;
+    const dark = { ...DEFAULT_SETTINGS, theme: "dark", color_scheme: "violet" } as const;
     server.use(http.get("/api/settings", () => HttpResponse.json(dark)));
     const user = userEvent.setup();
     render(inShell(<p>screen</p>, OFFICER, dark));
     expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(document.documentElement.dataset.colorScheme).toBe("violet");
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
     await waitFor(() => expect(navigation.push).toHaveBeenCalledWith("/sign-in"));
     expect(signedOut).toBe(true);
     expect(document.documentElement.dataset.theme).toBeUndefined(); // the sign-in page follows the OS (#123)
+    expect(document.documentElement.dataset.colorScheme).toBe("orange"); // and is Orange, the default (#125)
   });
 
   it("counts the approvals waiting for the officer, as many as the inbox lists", async () => {

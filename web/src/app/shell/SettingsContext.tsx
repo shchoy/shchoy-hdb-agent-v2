@@ -9,7 +9,7 @@ export type SettingsControl = {
   /** Applies the changes at once and saves them for the officer: true once saved, false if plg-api couldn't. */
   save(changes: SettingsUpdate): Promise<boolean>;
   /** At sign-out: waits for the settings requests in flight (so none rewrites the cookie copy once it is cleared),
-   * then puts this page back to the defaults (the sign-in page follows the OS). */
+   * then puts this page back to the defaults (the sign-in page follows the OS, in Orange). */
   forget(): Promise<void>;
 };
 
@@ -23,11 +23,14 @@ export function useSettings(): SettingsControl {
   return useContext(SettingsContext);
 }
 
-/** Light or Dark on <html data-theme>; System removes it, so CSS follows the OS again. */
-function applyTheme(settings: OfficerSettings): void {
+/** Light or Dark on <html data-theme> (System removes it, so CSS follows the OS again), and the colour scheme on
+ * <html data-color-scheme> (#125), as the root layout renders them. */
+function applyAppearance(settings: OfficerSettings): void {
+  const root = document.documentElement;
   const theme = themeOf(settings);
-  if (theme) document.documentElement.dataset.theme = theme;
-  else delete document.documentElement.dataset.theme;
+  if (theme) root.dataset.theme = theme;
+  else delete root.dataset.theme;
+  root.dataset.colorScheme = settings.color_scheme;
 }
 
 /** The signed-in officer's settings for the app shell and its screens (the (shell) layout wraps AppShell in it). */
@@ -64,7 +67,7 @@ function useOfficerSettings(initial: OfficerSettings): SettingsControl {
     };
   }, []);
 
-  useEffect(() => applyTheme(settings), [settings]);
+  useEffect(() => applyAppearance(settings), [settings]);
 
   const save = useCallback((changes: SettingsUpdate) => {
     changed.current = true;

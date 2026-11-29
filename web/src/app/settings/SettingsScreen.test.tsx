@@ -33,9 +33,11 @@ function settingsApi(
 
 const theme = () => document.documentElement.dataset.theme;
 const choice = (name: "Light" | "Dark" | "System") => screen.getByRole("radio", { name });
+const scheme = () => document.documentElement.dataset.colorScheme;
 
 beforeEach(() => {
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.colorScheme;
 });
 
 describe("Settings screen (#123)", () => {
@@ -66,12 +68,14 @@ describe("Settings screen (#123)", () => {
   });
 
   it("applies settings changed in another browser once the background check returns", async () => {
-    settingsApi({ theme: "dark" });
+    settingsApi({ theme: "dark", color_scheme: "graphite" });
     render(inShell(<SettingsScreen />, OFFICER, { ...DEFAULT_SETTINGS, theme: "light" }));
 
     expect(theme()).toBe("light"); // the cookie copy, until plg-api answers
+    expect(scheme()).toBe("orange");
     await waitFor(() => expect(theme()).toBe("dark"));
     expect(choice("Dark")).toBeChecked();
+    expect(scheme()).toBe("graphite");
   });
 
   it("keeps the cookie copy, quietly, when plg-api can't be reached", async () => {
@@ -117,6 +121,58 @@ describe("Settings screen (#123)", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(theme()).toBe("dark");
     expect(choice("Dark")).toBeChecked();
+  });
+});
+
+describe("Colour scheme (#125)", () => {
+  const group = () => screen.getByRole("radiogroup", { name: "Colour" });
+  const colour = (name: string) => within(group()).getByRole("radio", { name });
+
+  it("offers five schemes, each named by its colour with a swatch of it; Orange, the default, first", async () => {
+    settingsApi();
+    render(inShell(<SettingsScreen />));
+
+    expect(within(screen.getByRole("region", { name: "Appearance" })).getByRole("radiogroup", { name: "Colour" })).toBe(
+      group(),
+    );
+    const radios = within(group()).getAllByRole("radio");
+    expect(radios.map((radio) => radio.closest("label")?.textContent)).toEqual([
+      "Orange",
+      "Teal",
+      "Blue",
+      "Violet",
+      "Graphite",
+    ]);
+    // Each swatch is painted by its own scheme's colours (globals.css), whatever the app's scheme.
+    expect(radios.map((radio) => radio.closest("label")?.querySelector("[data-color-scheme]")?.getAttribute("data-color-scheme"))).toEqual(
+      ["orange", "teal", "blue", "violet", "graphite"],
+    );
+    expect(colour("Orange")).toBeChecked();
+    expect(scheme()).toBe("orange");
+  });
+
+  it("applies a scheme at once and saves it on its own: Light / Dark stays as chosen", async () => {
+    const sent = settingsApi({ theme: "dark" });
+    const user = userEvent.setup();
+    render(inShell(<SettingsScreen />, OFFICER, { ...DEFAULT_SETTINGS, theme: "dark" }));
+
+    await user.click(colour("Blue"));
+    expect(scheme()).toBe("blue");
+    expect(colour("Blue")).toBeChecked();
+    await user.click(colour("Teal"));
+    expect(scheme()).toBe("teal");
+
+    await waitFor(() => expect(sent).toEqual([{ color_scheme: "blue" }, { color_scheme: "teal" }]));
+    expect(theme()).toBe("dark");
+    expect(choice("Dark")).toBeChecked();
+  });
+
+  it("shows the officer's saved scheme", async () => {
+    settingsApi({ color_scheme: "violet" });
+    render(inShell(<SettingsScreen />, OFFICER, { ...DEFAULT_SETTINGS, color_scheme: "violet" }));
+
+    expect(colour("Violet")).toBeChecked();
+    expect(scheme()).toBe("violet");
   });
 });
 

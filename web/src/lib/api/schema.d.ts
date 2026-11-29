@@ -1615,6 +1615,12 @@ export interface components {
              * @enum {string}
              */
             chat_font: "hanken" | "system" | "serif" | "rounded" | "mono";
+            /**
+             * Color Scheme
+             * @default orange
+             * @enum {string}
+             */
+            color_scheme: "orange" | "teal" | "blue" | "violet" | "graphite";
         };
         /** OutboxItem */
         OutboxItem: {
@@ -1964,6 +1970,8 @@ export interface components {
             chat_text_size?: (87.5 | 100 | 112.5 | 125 | 150) | null;
             /** Chat Font */
             chat_font?: ("hanken" | "system" | "serif" | "rounded" | "mono") | null;
+            /** Color Scheme */
+            color_scheme?: ("orange" | "teal" | "blue" | "violet" | "graphite") | null;
         };
         /**
          * Side

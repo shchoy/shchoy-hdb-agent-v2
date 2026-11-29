@@ -36,6 +36,9 @@ ChatTextSize = Annotated[
 ChatFont = Literal["hanken", "system", "serif", "rounded", "mono"]
 """The Ask conversation's font (#124): Hanken Grotesk (the app's own), else one of the device's system font stacks."""
 
+ColorScheme = Literal["orange", "teal", "blue", "violet", "graphite"]
+"""The app's colour scheme (#125): its primary colour on every screen, in Light and Dark alike (not the theme)."""
+
 
 class OfficerSettings(BaseModel):
     """Everything an officer can set, each with the value they saved, else its default."""
@@ -46,6 +49,8 @@ class OfficerSettings(BaseModel):
     """The Ask conversation's text size (#124), in % of the normal size; the rest of the app keeps its own."""
     chat_font: ChatFont = "hanken"
     """The Ask conversation's font (#124); code and SQL stay monospace."""
+    color_scheme: ColorScheme = "orange"
+    """The colour of buttons, links, focus and the current item (#125); red, green and amber keep their meaning."""
 
 
 class SettingsUpdate(BaseModel):
@@ -56,6 +61,7 @@ class SettingsUpdate(BaseModel):
     theme: ThemeChoice | None = None
     chat_text_size: ChatTextSize | None = None
     chat_font: ChatFont | None = None
+    color_scheme: ColorScheme | None = None
 
 
 class SettingsStore:

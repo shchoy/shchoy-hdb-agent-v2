@@ -23,10 +23,11 @@ export const metadata: Metadata = {
 };
 
 /** The officer's Light/Dark choice (the settings cookie copy, #123) is rendered on <html data-theme> (no flash);
- * System, or signed out, CSS follows the OS. */
+ * System, or signed out, CSS follows the OS. Their colour scheme (#125) on <html data-color-scheme>: Orange signed out. */
 export default async function RootLayout({ children }: { children: ReactNode }) {
+  const settings = await currentSettings();
   return (
-    <html lang="en" className={hanken.variable} data-theme={themeOf(await currentSettings())}>
+    <html lang="en" className={hanken.variable} data-theme={themeOf(settings)} data-color-scheme={settings.color_scheme}>
       <body>{children}</body>
     </html>
   );

@@ -10,6 +10,10 @@
   background: var(--color-surface);
 }
 
+.section + .section {
+  margin-top: var(--space-4);
+}
+
 .section h2 {
   margin: 0;
   font-size: var(--text-lg);
@@ -78,6 +82,69 @@
 .choice input:focus-visible + span {
   outline: 3px solid var(--color-focus);
   outline-offset: -3px;
+}
+
+/* The conversation's text size (#124): A− Smaller, the size, A+ Larger, Reset. */
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.glyph {
+  font-weight: var(--weight-bold);
+}
+
+.size {
+  min-width: 4.5rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semibold);
+}
+
+/* The five fonts, each named in itself; wraps on a phone. */
+.fonts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.font {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  cursor: pointer;
+}
+
+.font:has(input:checked) {
+  border-color: var(--color-primary);
+  background: var(--color-primary-tint);
+}
+
+.font input {
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+/* The sample sentence in the chosen size and font. */
+.preview {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.preview p {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  overflow-wrap: break-word;
 }
 
 .status {

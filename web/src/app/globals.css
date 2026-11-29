@@ -4,7 +4,7 @@
  * Bootstrap greys as on hdb.gov.sg.
  *
  * Every colour role has a light and a dark value (light-dark(), picked by color-scheme). The app follows the OS
- * (prefers-color-scheme) unless the officer chose Light or Dark in the sidebar: the server renders that choice on
+ * (prefers-color-scheme) unless the officer chose Light or Dark on Settings: the server renders that choice on
  * <html data-theme>, so the first paint is already right. In both themes every text role meets WCAG 2.1 AA (4.5:1) on
  * every background role, and borders/focus 3:1 (tokens.test.ts). Teal and red are lightened on dark surfaces.
  */
@@ -84,17 +84,15 @@
   --color-highlight: light-dark(var(--amber-100), var(--dark-amber-highlight));
   --color-backdrop: light-dark(rgb(33 37 41 / 0.5), rgb(0 0 0 / 0.65));
 
-  /* Type */
+  /* Type (the sizes follow this block) */
   --font-sans: var(--font-hanken), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --text-xs: 0.75rem;
+  /* The other fonts an officer may choose for the Ask conversation (#124): the device's own, nothing downloaded. */
+  --font-system: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  --font-rounded: ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", Quicksand, Comfortaa, Manjari,
+    "Arial Rounded MT", "Arial Rounded MT Bold", Calibri, source-sans-pro, sans-serif;
   --text-sidebar: 0.8125rem; /* 13px (#123) */
-  --text-sm: 0.875rem;
-  --text-base: 1rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.25rem;
-  --text-2xl: 1.5rem;
-  --text-3xl: 1.875rem;
   --leading-tight: 1.25;
   --leading: 1.5;
   --weight-regular: 400;
@@ -129,6 +127,69 @@
   /* Layout */
   --sidebar-width: 17rem;
   --content-width: 60rem;
+}
+
+/*
+ * Type sizes: each is the scale times --text-scale, which is 1 everywhere except the Ask conversation and the Settings
+ * preview ([data-chat-size], #124), where the officer's text size sets it. They are declared again there because a
+ * custom property is resolved where it is declared: so the conversation's text, and nothing else's, follows the
+ * officer's size (spacing, the sidebar's 13px and the letter preview's frame stay as they are).
+ */
+:root,
+[data-chat-size] {
+  --text-xs: calc(0.75rem * var(--text-scale, 1));
+  --text-sm: calc(0.875rem * var(--text-scale, 1));
+  --text-base: calc(1rem * var(--text-scale, 1));
+  --text-lg: calc(1.125rem * var(--text-scale, 1));
+  --text-xl: calc(1.25rem * var(--text-scale, 1));
+  --text-2xl: calc(1.5rem * var(--text-scale, 1));
+  --text-3xl: calc(1.875rem * var(--text-scale, 1));
+}
+
+/* The conversation's text size (Settings, #124), in % of the normal size. */
+[data-chat-size] {
+  font-size: var(--text-base);
+}
+
+[data-chat-size="87.5"] {
+  --text-scale: 0.875;
+}
+
+[data-chat-size="100"] {
+  --text-scale: 1;
+}
+
+[data-chat-size="112.5"] {
+  --text-scale: 1.125;
+}
+
+[data-chat-size="125"] {
+  --text-scale: 1.25;
+}
+
+[data-chat-size="150"] {
+  --text-scale: 1.5;
+}
+
+/* The conversation's font (Settings, #124) replaces the sans font there; code and SQL keep --font-mono. */
+[data-chat-font] {
+  font-family: var(--font-sans);
+}
+
+[data-chat-font="system"] {
+  --font-sans: var(--font-system);
+}
+
+[data-chat-font="serif"] {
+  --font-sans: var(--font-serif);
+}
+
+[data-chat-font="rounded"] {
+  --font-sans: var(--font-rounded);
+}
+
+[data-chat-font="mono"] {
+  --font-sans: var(--font-mono);
 }
 
 /* The officer's saved choice (Settings, #123) overrides the OS. */
@@ -180,7 +241,7 @@ button {
   color: var(--color-on-primary);
 }
 
-button:hover:not(:disabled) {
+button:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--color-primary-hover);
   border-color: var(--color-primary-hover);
 }
@@ -190,7 +251,7 @@ button[type="button"] {
   color: var(--color-primary);
 }
 
-button[type="button"]:hover:not(:disabled) {
+button[type="button"]:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--color-primary-tint);
   color: var(--color-primary-hover);
 }
@@ -203,13 +264,15 @@ button[data-variant="danger"] {
 }
 
 button[data-variant="danger-solid"],
-button[data-variant^="danger"]:hover:not(:disabled) {
+button[data-variant^="danger"]:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--color-danger-strong);
   border-color: var(--color-danger-strong);
   color: var(--color-on-danger);
 }
 
-button:disabled {
+/* aria-disabled: unavailable but still focusable, so the keyboard keeps its place (e.g. a step button at its end). */
+button:disabled,
+button[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.6;
 }

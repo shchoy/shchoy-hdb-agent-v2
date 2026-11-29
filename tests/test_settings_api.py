@@ -1,6 +1,7 @@
 """Officer settings (#123): GET /settings and PATCH /settings save the signed-in officer's own app settings (the
-Light / Dark / System theme so far) in plg-api, so they follow the officer to any browser. A save names only the
-settings it changes; the rest keep their saved values. Another officer's settings are never read or written."""
+Light / Dark / System theme; the Ask conversation's text size and font, #124) in plg-api, so they follow the officer
+to any browser. A save names only the settings it changes; the rest keep their saved values. Another officer's
+settings are never read or written."""
 
 from __future__ import annotations
 
@@ -12,6 +13,9 @@ from typing import Any
 
 from tests.conftest import USER, Api
 from tests.test_rename_delete_api import OTHER
+
+
+DEFAULTS = {"theme": "system", "chat_text_size": 100, "chat_font": "hanken"}
 
 
 def settings(api: Api, headers: dict[str, str] = USER) -> Any:
@@ -27,15 +31,15 @@ def save(api: Api, changes: dict[str, object], headers: dict[str, str] = USER) -
 def test_an_officer_starts_from_the_defaults_and_a_save_is_kept(make_api: Callable[..., Api], tmp_path: Path) -> None:
     db = tmp_path / "settings.sqlite"
     first = make_api(threads_db=db)
-    assert settings(first) == {"theme": "system"}
+    assert settings(first) == DEFAULTS
 
     response = save(first, {"theme": "dark"})
 
     assert response.status_code == 200
-    assert response.json() == {"theme": "dark"}
-    assert settings(first) == {"theme": "dark"}
+    assert response.json() == {**DEFAULTS, "theme": "dark"}
+    assert settings(first) == {**DEFAULTS, "theme": "dark"}
     first.client.__exit__(None, None, None)
-    assert settings(make_api(threads_db=db)) == {"theme": "dark"}
+    assert settings(make_api(threads_db=db)) == {**DEFAULTS, "theme": "dark"}
 
 
 def test_a_save_changes_only_the_settings_it_names_and_the_last_save_wins(api: Api) -> None:
@@ -43,23 +47,23 @@ def test_a_save_changes_only_the_settings_it_names_and_the_last_save_wins(api: A
     browsers changing different settings don't overwrite each other."""
     save(api, {"theme": "dark"})
 
-    assert save(api, {}).json() == {"theme": "dark"}
-    assert save(api, {"theme": None}).json() == {"theme": "dark"}
-    assert settings(api) == {"theme": "dark"}
+    assert save(api, {}).json() == {**DEFAULTS, "theme": "dark"}
+    assert save(api, {"theme": None}).json() == {**DEFAULTS, "theme": "dark"}
+    assert settings(api) == {**DEFAULTS, "theme": "dark"}
 
     save(api, {"theme": "light"})
     save(api, {"theme": "system"})
-    assert settings(api) == {"theme": "system"}
+    assert settings(api) == DEFAULTS
 
 
 def test_officers_never_read_or_write_each_others_settings(api: Api) -> None:
     save(api, {"theme": "dark"})
-    assert settings(api, OTHER) == {"theme": "system"}
+    assert settings(api, OTHER) == DEFAULTS
 
     save(api, {"theme": "light"}, OTHER)
 
-    assert settings(api) == {"theme": "dark"}
-    assert settings(api, OTHER) == {"theme": "light"}
+    assert settings(api) == {**DEFAULTS, "theme": "dark"}
+    assert settings(api, OTHER) == {**DEFAULTS, "theme": "light"}
     assert api.client.get("/settings").status_code == 401
     assert api.client.patch("/settings", json={"theme": "dark"}).status_code == 401
 
@@ -69,7 +73,7 @@ def test_an_unknown_setting_or_value_is_refused(api: Api) -> None:
 
     assert save(api, {"theme": "blue"}).status_code == 422
     assert save(api, {"font": "large"}).status_code == 422
-    assert settings(api) == {"theme": "dark"}
+    assert settings(api) == {**DEFAULTS, "theme": "dark"}
 
 
 def test_a_threads_db_from_before_settings_is_upgraded(make_api: Callable[..., Api], tmp_path: Path) -> None:
@@ -84,6 +88,45 @@ def test_a_threads_db_from_before_settings_is_upgraded(make_api: Callable[..., A
 
     api = make_api(threads_db=db)
 
-    assert settings(api) == {"theme": "system"}
-    assert save(api, {"theme": "dark"}).json() == {"theme": "dark"}
+    assert settings(api) == DEFAULTS
+    assert save(api, {"theme": "dark"}).json() == {**DEFAULTS, "theme": "dark"}
     assert [t["thread_id"] for t in api.client.get("/threads", headers=USER).json()] == ["t1"]
+
+
+def test_the_chat_text_size_steps_and_font_are_saved_with_the_theme(make_api: Callable[..., Api], tmp_path: Path) -> None:
+    """#124: the Ask conversation's text size is one of the steps 87.5 / 100 / 112.5 / 125 / 150 (% of normal) and
+    its font one of five; each is saved on its own, beside the theme, and kept across a restart."""
+    db = tmp_path / "settings.sqlite"
+    first = make_api(threads_db=db)
+    save(first, {"theme": "dark"})
+
+    for size in (87.5, 112.5, 125, 150, 100):
+        assert save(first, {"chat_text_size": size}).json() == {**DEFAULTS, "theme": "dark", "chat_text_size": size}
+    for font in ("system", "serif", "rounded", "mono", "hanken"):
+        assert save(first, {"chat_font": font}).json()["chat_font"] == font
+
+    save(first, {"chat_text_size": 112.5, "chat_font": "serif"})
+    assert save(first, {"theme": "light"}).json() == {"theme": "light", "chat_text_size": 112.5, "chat_font": "serif"}
+    first.client.__exit__(None, None, None)
+    assert settings(make_api(threads_db=db)) == {"theme": "light", "chat_text_size": 112.5, "chat_font": "serif"}
+
+
+def test_a_chat_text_size_between_the_steps_or_an_unknown_font_is_refused(api: Api) -> None:
+    save(api, {"chat_text_size": 125, "chat_font": "rounded"})
+
+    for size in (90, 0, 200, 112, "large"):
+        assert save(api, {"chat_text_size": size}).status_code == 422
+    assert save(api, {"chat_font": "comic-sans"}).status_code == 422
+    assert settings(api) == {**DEFAULTS, "chat_text_size": 125, "chat_font": "rounded"}
+
+
+def test_a_saved_value_no_longer_offered_falls_back_to_its_default(make_api: Callable[..., Api], tmp_path: Path) -> None:
+    """A size or font dropped from a later release reads as the default; the officer's other settings stand."""
+    db = tmp_path / "settings.sqlite"
+    api = make_api(threads_db=db)
+    save(api, {"theme": "dark", "chat_text_size": 150, "chat_font": "serif"})
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("UPDATE plg_settings SET value = '175' WHERE name = 'chat_text_size'")
+        conn.execute("UPDATE plg_settings SET value = '\"fancy\"' WHERE name = 'chat_font'")
+
+    assert settings(api) == {**DEFAULTS, "theme": "dark"}

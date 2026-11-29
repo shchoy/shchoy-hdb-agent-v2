@@ -7,6 +7,8 @@ export const FOLLOW_UP = "And how long does the tenant have to pay after that?";
 export const REMINDER_GOLDEN_LEAF = "Draft a first reminder letter for Golden Leaf Minimart Pte Ltd's overdue rent";
 export const REMINDER_HOMETOWN = "Draft a first reminder letter for Hometown Minimart Pte Ltd's overdue rent";
 export const INBOX_QUESTION = "Process the latest email in the feedback inbox.";
+/** Answered by the data agent: a rejected query, then one that ran (both SQL in Show steps). */
+export const DATA_QUESTION = "Which tenancies have arrears above 3 months' rent?";
 /** Asked with the site-visit note attached (#103); the scripted knowledge agent cites the note. */
 export const UPLOAD_QUESTION = "What did we agree with the kiosk tenant at unit 01-17?";
 export const UPLOAD_NOTE = {
@@ -130,16 +132,78 @@ export function openConversation(page: Page): Locator {
     .last();
 }
 
+/** Every setting's default (#123, #124). */
+const DEFAULT_SETTINGS = { theme: "system", chat_text_size: 100, chat_font: "hanken" } as const;
+
+/** Saves settings for the signed-in officer through the BFF, which also rewrites the cookie copy the next page's
+ * first paint uses. */
+export async function saveSettings(page: Page, changes: Record<string, unknown>): Promise<void> {
+  // Retried, as in signIn: the dev server may reset a pooled connection.
+  await expect(async () => {
+    expect((await page.request.patch("/api/settings", { data: changes })).ok()).toBe(true);
+  }).toPass({ timeout: 30_000 });
+}
+
 /** Puts these personas' saved settings (#123) back to the defaults, so later tests on the shared server start from
  * them. Signs the page's browser in as each in turn. */
 export async function resetSettings(page: Page, ...names: Persona[]): Promise<void> {
   for (const name of names) {
-    // Retried, as in signIn: the dev server may reset a pooled connection.
     await expect(async () => {
       expect((await page.request.post("/api/session", { data: { staff_id: STAFF_IDS[name] } })).ok()).toBe(true);
-      expect((await page.request.patch("/api/settings", { data: { theme: "system" } })).ok()).toBe(true);
     }).toPass({ timeout: 30_000 });
+    await saveSettings(page, DEFAULT_SETTINGS);
   }
+}
+
+/** An element's computed font size and family. */
+export function fontOf(locator: Locator): Promise<{ size: string; family: string }> {
+  return locator.evaluate((e) => ({ size: getComputedStyle(e).fontSize, family: getComputedStyle(e).fontFamily }));
+}
+
+/**
+ * What in `scope` doesn't fit (#124), as it is laid out now: an element sticking out of the window's sides (or out of
+ * the box that clips it), a control whose text overflows it, or two controls overlapping. Tables and code blocks are
+ * left out: they scroll sideways inside their own box by design (the box itself must fit). Empty when all fits.
+ */
+export function layoutProblems(scope: Locator): Promise<string[]> {
+  return scope.evaluate((root) => {
+    const problems: string[] = [];
+    const label = (e: Element) => `<${e.tagName.toLowerCase()}> "${(e.textContent ?? "").trim().slice(0, 40)}"`;
+    const shown = [root, ...root.querySelectorAll("*")].filter((e) => {
+      const box = e.getBoundingClientRect();
+      return box.width > 1 && box.height > 1 && getComputedStyle(e).visibility !== "hidden"; // not visually hidden
+    });
+    const clipper = (e: Element) => {
+      for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
+        if (getComputedStyle(a).overflowX !== "visible") return a.getBoundingClientRect();
+      }
+      return null;
+    };
+    for (const e of shown) {
+      if (e.closest("table, pre")) continue;
+      const box = e.getBoundingClientRect();
+      const clip = clipper(e);
+      const [left, right] = [Math.max(clip?.left ?? 0, 0), Math.min(clip?.right ?? innerWidth, innerWidth)];
+      if (box.left < left - 1 || box.right > right + 1) problems.push(`cut off at the side: ${label(e)}`);
+    }
+    const controls = shown.filter((e) => e.matches("button, a[href], input, select, textarea, summary"));
+    for (const e of controls) {
+      if (e.matches("textarea")) continue; // its text scrolls inside it
+      if (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1) problems.push(`text overflows: ${label(e)}`);
+    }
+    for (const [i, a] of controls.entries()) {
+      for (const b of controls.slice(i + 1)) {
+        if (a.contains(b) || b.contains(a)) continue;
+        const overlap = [...a.getClientRects()].some((p) =>
+          [...b.getClientRects()].some(
+            (q) => Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1,
+          ),
+        );
+        if (overlap) problems.push(`overlap: ${label(a)} and ${label(b)}`);
+      }
+    }
+    return problems;
+  });
 }
 
 /** The staff ID a persona signs in as. */

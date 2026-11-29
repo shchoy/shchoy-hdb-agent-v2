@@ -1,16 +1,21 @@
 import { expect, test } from "@playwright/test";
 import {
+  DATA_QUESTION,
   FIRST_OPEN,
   INBOX_QUESTION,
   QUESTION,
   REMINDER_GOLDEN_LEAF,
   UPLOAD_NOTE,
   answer,
+  ask,
   attach,
   askInNewConversation,
+  layoutProblems,
   marker,
   openConversation,
   OFFICER,
+  resetSettings,
+  saveSettings,
   sourcesPanel,
   visit,
   seriousViolations,
@@ -47,6 +52,62 @@ for (const colorScheme of ["light", "dark"] as const) {
       await visit(page, "/"); // the same tab: it reopens the conversation
       await expect(page.getByRole("list", { name: "Earlier in this conversation" })).toBeVisible();
       expect(await seriousViolations(page)).toEqual([]);
+    });
+
+    test.describe("at the largest conversation text (#124)", () => {
+      test.afterEach(({ page }) => resetSettings(page, OFFICER));
+
+      test("ask screen on a phone at 150%: the welcome, a cited answer with its source open, a data answer's steps, a draft letter; nothing overlaps or is cut off", async ({
+        page,
+      }) => {
+        await signIn(page, OFFICER);
+        await saveSettings(page, { chat_text_size: 150, chat_font: "rounded" });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await visit(page, "/");
+        const askScreen = page.getByRole("region", { name: "Conversation" }).locator("xpath=..");
+        const fits = async () => {
+          // At the end of the conversation, where the composer sits in its own place (higher up it floats over the
+          // conversation scrolling behind it, by design).
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+          expect(await layoutProblems(askScreen)).toEqual([]);
+          expect(await seriousViolations(page)).toEqual([]);
+        };
+        await expect(page.getByRole("list", { name: "Starter prompts" })).toBeVisible();
+        expect(await page.getByLabel("Your question").evaluate((e) => getComputedStyle(e).fontSize)).toBe("24px");
+        await fits();
+
+        await ask(page, QUESTION);
+        await page.getByRole("region", { name: "Conversation" }).getByText("Show steps").click();
+        await fits();
+
+        // The sources panel: a bottom sheet over the conversation, its own content fitting inside it.
+        await marker(answer(page), 1).click();
+        const chip = sourcesPanel(page).getByRole("listitem").first();
+        await chip.getByText("Quote").click();
+        await chip.getByRole("button", { name: "Open source" }).click();
+        await expect(chip.locator("mark")).toBeVisible(FIRST_OPEN);
+        // From its top, where its sticky header sits in its own place (lower down the sources scroll behind it).
+        await sourcesPanel(page).evaluate((panel) => panel.scrollTo(0, 0));
+        expect(await layoutProblems(sourcesPanel(page))).toEqual([]);
+        await expect(sourcesPanel(page).getByRole("button", { name: "Close sources" })).toBeInViewport();
+        expect(await seriousViolations(page)).toEqual([]);
+        await sourcesPanel(page).getByRole("button", { name: "Close sources" }).click();
+
+        // A data answer's Show steps: the queries' SQL, the result table (it scrolls sideways in its own box).
+        await ask(page, DATA_QUESTION);
+        const conversation = page.getByRole("region", { name: "Conversation" });
+        await conversation.getByText("Show steps").click();
+        await conversation.getByText("Reasoning", { exact: true }).click();
+        await expect(conversation.getByRole("figure", { name: "SQL" }).last()).toBeVisible();
+        await fits();
+
+        await ask(page, REMINDER_GOLDEN_LEAF);
+        await expect(answer(page).getByRole("button", { name: "Approve and send" })).toBeVisible();
+        // The letter keeps its own size: its frame isn't scaled.
+        expect(await answer(page).locator("iframe").first().evaluate((e) => getComputedStyle(e).height)).toBe("416px");
+        await fits();
+      });
     });
 
     test("search dialog with results, also from the phone drawer (#107)", async ({ page }) => {

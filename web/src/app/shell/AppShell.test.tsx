@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect } from "react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -450,5 +450,167 @@ describe("Hiding the sidebar (#126)", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(sent).toEqual([]);
     });
+  });
+});
+
+describe("Resizing the sidebar (#127)", () => {
+  /** The settings saves the shell sends (plg-api answers with the officer's settings after each). */
+  function saves() {
+    const sent: unknown[] = [];
+    server.use(
+      http.patch("/api/settings", async ({ request }) => {
+        const changes = (await request.json()) as Record<string, unknown>;
+        sent.push(changes);
+        return HttpResponse.json({ ...DEFAULT_SETTINGS, ...changes });
+      }),
+    );
+    return sent;
+  }
+
+  function edge() {
+    return screen.getByRole("separator", { name: "Resize menu" });
+  }
+
+  /** The sidebar's width as the shell lays it out (its grid column). */
+  function laidOut() {
+    return document.querySelector<HTMLElement>("[data-sidebar]")!.style.getPropertyValue("--sidebar-chosen-width");
+  }
+
+  function expectWidth(rem: number) {
+    expect(edge()).toHaveAttribute("aria-valuenow", String(rem));
+    expect(edge()).toHaveAttribute("aria-valuetext", `${rem} rem wide`);
+    expect(laidOut()).toBe(`${rem}rem`);
+  }
+
+  it("is a focusable vertical separator for the sidebar, its width between 14rem and 28rem, 17rem by default", () => {
+    api();
+    render(inShell(<p>screen</p>));
+
+    expect(edge()).toHaveAttribute("aria-orientation", "vertical");
+    expect(edge()).toHaveAttribute("aria-controls", "app-sidebar");
+    expect(edge()).toHaveAttribute("aria-valuemin", "14");
+    expect(edge()).toHaveAttribute("aria-valuemax", "28");
+    expect(edge()).toHaveAttribute("tabindex", "0");
+    expectWidth(17);
+  });
+
+  it("is the saved width from the first render", () => {
+    api();
+    const wide = { ...DEFAULT_SETTINGS, sidebar_width: 22.5 };
+    server.use(http.get("/api/settings", () => HttpResponse.json(wide)));
+    render(inShell(<p>screen</p>, OFFICER, wide));
+
+    expectWidth(22.5);
+  });
+
+  it("steps by half a rem with the arrow keys, 2rem with Page Up / Down, to its limits with Home / End; each step saved", async () => {
+    api();
+    const sent = saves();
+    const user = userEvent.setup();
+    render(inShell(<p>screen</p>));
+    edge().focus();
+
+    await user.keyboard("{ArrowRight}{ArrowRight}");
+    expectWidth(18);
+    await user.keyboard("{ArrowLeft}{ArrowDown}");
+    expectWidth(17);
+    await user.keyboard("{ArrowUp}{PageUp}");
+    expectWidth(19.5);
+    await user.keyboard("{PageDown}");
+    expectWidth(17.5);
+    await user.keyboard("{End}{ArrowRight}{PageUp}");
+    expectWidth(28);
+    await user.keyboard("{Home}{ArrowLeft}{PageDown}");
+    expectWidth(14);
+
+    expect(edge()).toHaveFocus();
+    await waitFor(() =>
+      expect(sent).toEqual([17.5, 18, 17.5, 17, 17.5, 19.5, 17.5, 28, 14].map((w) => ({ sidebar_width: w }))),
+    );
+  });
+
+  it("follows the pointer while dragged, within the limits, and saves the width once, when the drag ends", async () => {
+    api();
+    const sent = saves();
+    render(inShell(<p>screen</p>));
+    const at = 17 * 16;
+
+    fireEvent.pointerDown(edge(), { clientX: at, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(window, { clientX: at + 40, pointerId: 1 }); // 2.5rem
+    expectWidth(19.5);
+    fireEvent.pointerMove(window, { clientX: at + 43, pointerId: 1 }); // to the nearest quarter rem
+    expectWidth(19.75);
+    fireEvent.pointerMove(window, { clientX: 2000, pointerId: 1 });
+    expectWidth(28);
+    fireEvent.pointerMove(window, { clientX: 10, pointerId: 1 });
+    expectWidth(14);
+    fireEvent.pointerMove(window, { clientX: at + 80, pointerId: 1 });
+    expect(sent).toEqual([]);
+    fireEvent.pointerUp(window, { clientX: at + 80, pointerId: 1 });
+
+    expectWidth(22);
+    await waitFor(() => expect(sent).toEqual([{ sidebar_width: 22 }]));
+    fireEvent.pointerMove(window, { clientX: at, pointerId: 1 }); // the drag is over
+    expectWidth(22);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("drops a drag the sidebar is hidden during: unsaved, and shown again at the saved width", async () => {
+    api();
+    const sent = saves();
+    const user = userEvent.setup();
+    render(inShell(<p>screen</p>));
+
+    fireEvent.pointerDown(edge(), { clientX: 272, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(window, { clientX: 352, pointerId: 1 });
+    expectWidth(22);
+    await user.keyboard("{Control>}b{/Control}");
+    expect(screen.queryByRole("separator")).toBeNull();
+    fireEvent.pointerUp(window, { clientX: 352, pointerId: 1 });
+    await user.click(screen.getByRole("button", { name: "Show menu" }));
+
+    expectWidth(17);
+    await waitFor(() => expect(sent).toEqual([{ sidebar: "hidden" }, { sidebar: "shown" }]));
+  });
+
+  it("saves nothing for a press that doesn't move it", async () => {
+    api();
+    const sent = saves();
+    render(inShell(<p>screen</p>));
+
+    fireEvent.pointerDown(edge(), { clientX: 272, button: 0, pointerId: 1 });
+    fireEvent.pointerUp(window, { clientX: 272, pointerId: 1 });
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent).toEqual([]);
+    expectWidth(17);
+  });
+
+  it("goes back to 17rem on a double click", async () => {
+    api();
+    const wide = { ...DEFAULT_SETTINGS, sidebar_width: 25 };
+    server.use(http.get("/api/settings", () => HttpResponse.json(wide)));
+    const sent = saves();
+    const user = userEvent.setup();
+    render(inShell(<p>screen</p>, OFFICER, wide));
+
+    await user.dblClick(edge());
+
+    expectWidth(17);
+    await waitFor(() => expect(sent).toEqual([{ sidebar_width: 17 }]));
+  });
+
+  it("is gone while the sidebar is hidden; showing it brings back the saved width", async () => {
+    api();
+    const hidden = { ...DEFAULT_SETTINGS, sidebar: "hidden", sidebar_width: 24 } as const;
+    server.use(http.get("/api/settings", () => HttpResponse.json(hidden)));
+    saves();
+    const user = userEvent.setup();
+    render(inShell(<p>screen</p>, OFFICER, hidden));
+    expect(screen.queryByRole("separator")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Show menu" }));
+
+    expectWidth(24);
   });
 });

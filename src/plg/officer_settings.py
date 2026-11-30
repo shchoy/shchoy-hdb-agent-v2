@@ -42,6 +42,24 @@ ColorScheme = Literal["orange", "teal", "blue", "violet", "graphite"]
 SidebarChoice = Literal["shown", "hidden"]
 """The sidebar on a desktop (#126): hidden gives the screen the full width; below a tablet width it is a drawer either way."""
 
+SIDEBAR_WIDTH_MIN = 14.0
+SIDEBAR_WIDTH_MAX = 28.0
+SIDEBAR_WIDTH_DEFAULT = 17.0
+"""The sidebar's width on a desktop (#127), in rem: dragged (or stepped by keyboard) between the limits, in quarter rems."""
+
+
+def _quarter_rem(width: float) -> float:
+    if width * 4 != int(width * 4):
+        raise ValueError("must be a whole number of quarter rems")
+    return width
+
+
+SidebarWidth = Annotated[
+    float,
+    Field(strict=True, ge=SIDEBAR_WIDTH_MIN, le=SIDEBAR_WIDTH_MAX, allow_inf_nan=False),
+    AfterValidator(_quarter_rem),
+]
+
 
 class OfficerSettings(BaseModel):
     """Everything an officer can set, each with the value they saved, else its default."""
@@ -56,6 +74,8 @@ class OfficerSettings(BaseModel):
     """The colour of buttons, links, focus and the current item (#125); red, green and amber keep their meaning."""
     sidebar: SidebarChoice = "shown"
     """The sidebar on a desktop (#126), shown beside the screen or hidden (Show menu brings it back)."""
+    sidebar_width: SidebarWidth = SIDEBAR_WIDTH_DEFAULT
+    """The sidebar's width on a desktop (#127), in rem, set by dragging its edge; kept while it is hidden."""
 
 
 class SettingsUpdate(BaseModel):
@@ -68,6 +88,7 @@ class SettingsUpdate(BaseModel):
     chat_font: ChatFont | None = None
     color_scheme: ColorScheme | None = None
     sidebar: SidebarChoice | None = None
+    sidebar_width: SidebarWidth | None = None
 
 
 class SettingsStore:

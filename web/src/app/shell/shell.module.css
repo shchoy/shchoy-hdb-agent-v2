@@ -2,7 +2,8 @@
 
 .shell {
   display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  /* The officer's width (#127), set on the element from their settings; the drawer keeps --sidebar-width. */
+  grid-template-columns: var(--sidebar-chosen-width, var(--sidebar-width)) minmax(0, 1fr);
   min-height: 100vh;
 }
 
@@ -540,6 +541,66 @@
 
   .shell[data-sidebar="hidden"] .content {
     padding-top: var(--space-4);
+  }
+}
+
+/* The sidebar's edge (#127): a strip straddling its right border that the officer drags, or focuses and steps with the
+   arrow keys; a line in the primary colour shows on hover, focus and while dragging. Not below 48rem (the drawer). */
+.edgeZone {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  .edgeZone {
+    display: block;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--sidebar-chosen-width, var(--sidebar-width)) - 0.25rem);
+    z-index: 6;
+    width: 0.5rem;
+  }
+
+  .edge {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .edge::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(50% - 1px);
+    width: 3px;
+    background: transparent;
+    transition: background-color 0.1s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .edge::after {
+      transition: none;
+    }
+  }
+
+  .edge:hover::after,
+  .edge:focus-visible::after,
+  :global(html[data-resizing="sidebar"]) .edge::after {
+    background: var(--color-primary);
+  }
+
+  .edge:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 0;
+  }
+
+  /* While dragged: the resize cursor everywhere and no text selected along the way. */
+  :global(html[data-resizing="sidebar"]) .shell {
+    cursor: col-resize;
+    user-select: none;
   }
 }
 

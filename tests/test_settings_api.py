@@ -16,7 +16,7 @@ from tests.conftest import USER, Api
 from tests.test_rename_delete_api import OTHER
 
 
-DEFAULTS = {"theme": "system", "chat_text_size": 100, "chat_font": "hanken", "color_scheme": "orange", "sidebar": "shown"}
+DEFAULTS = {"theme": "system", "chat_text_size": 100, "chat_font": "hanken", "color_scheme": "orange", "sidebar": "shown", "sidebar_width": 17}
 
 
 def settings(api: Api, headers: dict[str, str] = USER) -> Any:
@@ -198,3 +198,40 @@ def test_an_unknown_sidebar_choice_is_refused_and_one_no_longer_offered_reads_as
     with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute("UPDATE plg_settings SET value = '\"rail\"' WHERE name = 'sidebar'")
     assert settings(api) == DEFAULTS
+
+
+def test_the_sidebar_is_17rem_wide_until_the_officer_drags_it_and_the_width_stays_after_a_restart(
+    make_api: Callable[..., Api], tmp_path: Path
+) -> None:
+    """#127: the officer drags the sidebar's edge between 14rem and 28rem; the width is saved on its own, beside the
+    others (and beside hiding it, which keeps the width for when it is shown again)."""
+    db = tmp_path / "settings.sqlite"
+    first = make_api(threads_db=db)
+    assert settings(first)["sidebar_width"] == 17
+    save(first, {"sidebar": "hidden"})
+
+    for width in (14, 21.25, 28):
+        assert save(first, {"sidebar_width": width}).json() == {**DEFAULTS, "sidebar": "hidden", "sidebar_width": width}
+    assert settings(first, OTHER)["sidebar_width"] == 17
+
+    first.client.__exit__(None, None, None)
+    again = make_api(threads_db=db)
+    assert settings(again) == {**DEFAULTS, "sidebar": "hidden", "sidebar_width": 28}
+    assert save(again, {"sidebar": "shown"}).json() == {**DEFAULTS, "sidebar_width": 28}
+
+
+def test_a_width_outside_the_limits_or_between_quarter_rems_is_refused_and_one_no_longer_offered_reads_as_17rem(
+    make_api: Callable[..., Api], tmp_path: Path
+) -> None:
+    db = tmp_path / "settings.sqlite"
+    api = make_api(threads_db=db)
+    save(api, {"sidebar_width": 20})
+
+    for width in (13.75, 28.25, 0, -17, 20.1, True, "20", "wide", [], {}):
+        assert save(api, {"sidebar_width": width}).status_code == 422, width
+    assert settings(api)["sidebar_width"] == 20
+
+    for stored in ("40", "\"wide\"", "20.3"):
+        with closing(sqlite3.connect(db)) as conn, conn:
+            conn.execute("UPDATE plg_settings SET value = ? WHERE name = 'sidebar_width'", (stored,))
+        assert settings(api) == DEFAULTS

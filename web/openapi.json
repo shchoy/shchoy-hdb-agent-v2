@@ -4828,6 +4828,13 @@
             ],
             "title": "Sidebar",
             "default": "shown"
+          },
+          "sidebar_width": {
+            "type": "number",
+            "maximum": 28.0,
+            "minimum": 14.0,
+            "title": "Sidebar Width",
+            "default": 17.0
           }
         },
         "type": "object",
@@ -5733,6 +5740,19 @@
               }
             ],
             "title": "Sidebar"
+          },
+          "sidebar_width": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 28.0,
+                "minimum": 14.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sidebar Width"
           }
         },
         "additionalProperties": false,

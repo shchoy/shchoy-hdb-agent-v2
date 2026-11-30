@@ -133,13 +133,14 @@ export function openConversation(page: Page): Locator {
     .last();
 }
 
-/** Every setting's default (#123, #124, #125, #126). */
+/** Every setting's default (#123, #124, #125, #126, #127). */
 const DEFAULT_SETTINGS = {
   theme: "system",
   chat_text_size: 100,
   chat_font: "hanken",
   color_scheme: "orange",
   sidebar: "shown",
+  sidebar_width: 17,
 } as const;
 
 /** Saves settings for the signed-in officer through the BFF, which also rewrites the cookie copy the next page's

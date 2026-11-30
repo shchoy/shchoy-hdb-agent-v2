@@ -458,6 +458,24 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect(await seriousViolations(page)).toEqual([]);
     });
 
+    test.describe("with the sidebar resized (#127)", () => {
+      test.afterEach(({ page }) => resetSettings(page, OFFICER));
+
+      test("its edge focused by keyboard and stepped wider, on the Ask screen and the Library", async ({ page }) => {
+        await signIn(page, OFFICER);
+        const edge = page.getByRole("separator", { name: "Resize menu" });
+        await edge.focus();
+        await page.keyboard.press("PageUp");
+        await expect(edge).toHaveAttribute("aria-valuenow", "19");
+        await expect(edge).toBeFocused();
+        expect(await seriousViolations(page)).toEqual([]);
+
+        await visit(page, "/library");
+        await page.getByRole("separator", { name: "Resize menu" }).focus();
+        expect(await seriousViolations(page)).toEqual([]);
+      });
+    });
+
     test.describe("with the sidebar hidden (#126)", () => {
       test.afterEach(({ page }) => resetSettings(page, OFFICER));
 

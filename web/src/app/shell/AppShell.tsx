@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import type { ConversationHit, DocumentHit, Group, ThreadSummary, UserCtx } from "@/lib/events";
 import { ACTIVE_THREAD, ACTIVE_TURN } from "../runClient";
 import { collapsedSnapshot, parseCollapsed, saveCollapsed, subscribeCollapsed } from "./collapsedGroups";
@@ -25,6 +25,7 @@ import { GroupSection, NewGroup } from "./GroupSection";
 import { DRAG_TYPE, moveThread, refusalDetail, type DragHandle, type DropZone } from "./menu";
 import { SearchDialog } from "./SearchDialog";
 import { useSettings } from "./SettingsContext";
+import { SidebarEdge } from "./SidebarEdge";
 import { SourceDialog } from "./SourceDialog";
 import { ShellProvider, type ConversationControl, type Shell } from "./ShellContext";
 import styles from "./shell.module.css";
@@ -106,6 +107,9 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
   const { settings, save } = useSettings();
   /** Hidden on a desktop (#126): rendered from the settings' cookie copy, so the first paint is right. */
   const sidebarHidden = settings.sidebar === "hidden";
+  /** The sidebar's width while its edge is dragged (#127), before it is saved; null otherwise. */
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const width = dragWidth ?? settings.sidebar_width;
   const hideButton = useRef<HTMLButtonElement>(null);
   const showButton = useRef<HTMLButtonElement>(null);
   /** Show menu and its neighbours, while the sidebar is hidden. */
@@ -547,7 +551,11 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
 
   return (
     <ShellProvider value={shell}>
-      <div className={styles.shell} data-sidebar={settings.sidebar}>
+      <div
+        className={styles.shell}
+        data-sidebar={settings.sidebar}
+        style={{ "--sidebar-chosen-width": `${width}rem` } as CSSProperties}
+      >
         <a href="#content" className={styles.skip}>
           Skip to content
         </a>
@@ -703,6 +711,12 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
 
           <Footer user={user} settingsCurrent={current(pathname, "/settings")} onNavigate={() => closeDrawer(false)} />
         </div>
+
+        {!sidebarGone && !drawerOpen && (
+          <div className={styles.edgeZone} inert={behindDialog || undefined}>
+            <SidebarEdge width={width} onResize={setDragWidth} onCommit={(w) => void save({ sidebar_width: w })} />
+          </div>
+        )}
 
         <main id="content" className={styles.content} tabIndex={-1} inert={drawerOpen || behindDialog || undefined}>
           {children}

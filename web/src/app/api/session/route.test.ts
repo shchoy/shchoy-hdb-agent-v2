@@ -18,10 +18,28 @@ function signIn(body: unknown): Promise<Response> {
   );
 }
 
-/** Each persona's settings as plg-api holds them (#123, #124, #125, #126, #127). */
+/** Each persona's settings as plg-api holds them (#123, #124, #125, #126, #127, #128). */
 const SAVED: Record<string, OfficerSettings> = {
-  S01: { theme: "dark", chat_text_size: 150, chat_font: "mono", color_scheme: "blue", sidebar: "hidden", sidebar_width: 28 },
-  S04: { theme: "light", chat_text_size: 100, chat_font: "hanken", color_scheme: "orange", sidebar: "shown", sidebar_width: 17 },
+  S01: {
+    theme: "dark",
+    chat_text_size: 150,
+    chat_font: "mono",
+    color_scheme: "blue",
+    sidebar: "hidden",
+    sidebar_width: 28,
+    folded_sections: ["recent"],
+    folded_groups: ["0b9f3c4e-5d1a-4f6b-8c2d-7e9a1b3c5d7f"],
+  },
+  S04: {
+    theme: "light",
+    chat_text_size: 100,
+    chat_font: "hanken",
+    color_scheme: "orange",
+    sidebar: "shown",
+    sidebar_width: 17,
+    folded_sections: [],
+    folded_groups: [],
+  },
 };
 
 beforeEach(() => {

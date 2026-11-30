@@ -1,7 +1,7 @@
 """Officer settings (#123): GET /settings and PATCH /settings save the signed-in officer's own app settings (the
 Light / Dark / System theme; the Ask conversation's text size and font, #124; the colour scheme, #125; the sidebar
-shown or hidden, #126) in plg-api, so they follow the officer
-to any browser. A save names only the settings it changes; the rest keep their saved values. Another officer's
+shown or hidden, #126; its width, #127; the sidebar's sections and groups folded, #128) in plg-api, so they follow the
+officer to any browser. A save names only the settings it changes; the rest keep their saved values. Another officer's
 settings are never read or written."""
 
 from __future__ import annotations
@@ -16,7 +16,16 @@ from tests.conftest import USER, Api
 from tests.test_rename_delete_api import OTHER
 
 
-DEFAULTS = {"theme": "system", "chat_text_size": 100, "chat_font": "hanken", "color_scheme": "orange", "sidebar": "shown", "sidebar_width": 17}
+DEFAULTS = {
+    "theme": "system",
+    "chat_text_size": 100,
+    "chat_font": "hanken",
+    "color_scheme": "orange",
+    "sidebar": "shown",
+    "sidebar_width": 17,
+    "folded_sections": [],
+    "folded_groups": [],
+}
 
 
 def settings(api: Api, headers: dict[str, str] = USER) -> Any:
@@ -235,3 +244,51 @@ def test_a_width_outside_the_limits_or_between_quarter_rems_is_refused_and_one_n
         with closing(sqlite3.connect(db)) as conn, conn:
             conn.execute("UPDATE plg_settings SET value = ? WHERE name = 'sidebar_width'", (stored,))
         assert settings(api) == DEFAULTS
+
+
+GROUP_A = "0b9f3c4e-5d1a-4f6b-8c2d-7e9a1b3c5d7f"
+GROUP_B = "f1e2d3c4-b5a6-4978-8a6b-5c4d3e2f1a0b"
+
+
+def test_nothing_is_folded_until_the_officer_folds_a_section_or_group_and_the_folds_stay_after_a_restart(
+    make_api: Callable[..., Api], tmp_path: Path
+) -> None:
+    """#128: the sidebar's Pinned, Groups and Recent conversations sections, and each conversation group, fold from
+    their headings; what is folded is saved beside the other settings (sections and groups each on their own)."""
+    db = tmp_path / "settings.sqlite"
+    first = make_api(threads_db=db)
+    assert settings(first)["folded_sections"] == []
+    assert settings(first)["folded_groups"] == []
+    save(first, {"sidebar_width": 20})
+
+    folds = {"folded_sections": ["recent", "pinned"], "folded_groups": [GROUP_A, GROUP_B]}
+    assert save(first, folds).json() == {**DEFAULTS, "sidebar_width": 20, **folds}
+    assert save(first, {"folded_sections": ["groups"]}).json() == {**DEFAULTS, "sidebar_width": 20, **folds, "folded_sections": ["groups"]}
+    assert settings(first, OTHER)["folded_groups"] == []
+
+    first.client.__exit__(None, None, None)
+    again = make_api(threads_db=db)
+    assert settings(again) == {**DEFAULTS, "sidebar_width": 20, "folded_sections": ["groups"], "folded_groups": [GROUP_A, GROUP_B]}
+    assert save(again, {"folded_sections": [], "folded_groups": []}).json() == {**DEFAULTS, "sidebar_width": 20}
+
+
+def test_an_unknown_section_a_fold_named_twice_or_too_many_groups_are_refused_and_folds_no_longer_offered_read_as_none(
+    make_api: Callable[..., Api], tmp_path: Path
+) -> None:
+    """At most 50 folded groups are kept (the settings' copy in the browser's cookie must fit), each a group ID."""
+    db = tmp_path / "settings.sqlite"
+    api = make_api(threads_db=db)
+    save(api, {"folded_sections": ["recent"], "folded_groups": [GROUP_A]})
+
+    for sections in (["archive"], ["Recent"], ["recent", "recent"], "recent", [3], [None], {}):
+        assert save(api, {"folded_sections": sections}).status_code == 422, sections
+    many = [f"{n:08x}-5d1a-4f6b-8c2d-7e9a1b3c5d7f" for n in range(51)]
+    for groups in ([GROUP_A, GROUP_A], ["g1"], [GROUP_A.upper()], [GROUP_A + "0"], GROUP_A, [7], many):
+        assert save(api, {"folded_groups": groups}).status_code == 422, groups
+    assert save(api, {"folded_groups": many[:50]}).status_code == 200
+    assert settings(api)["folded_sections"] == ["recent"]
+
+    for name, stored in (("folded_sections", '["archive"]'), ("folded_groups", '["g1"]')):
+        with closing(sqlite3.connect(db)) as conn, conn:
+            conn.execute("UPDATE plg_settings SET value = ? WHERE name = ?", (stored, name))
+    assert settings(api) == DEFAULTS

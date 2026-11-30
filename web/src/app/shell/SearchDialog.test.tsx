@@ -5,8 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AskScreen } from "@/app/AskScreen";
 import type { ApprovalHit, ConversationHit, DecisionHit, DocumentHit, MemoryHit } from "@/lib/events";
 import { documentFixture } from "@/test/documents";
+import { DEFAULT_SETTINGS, type OfficerSettings } from "@/lib/settings";
 import { server } from "@/test/msw";
-import { inShell } from "@/test/shell";
+import { inShell, OFFICER } from "@/test/shell";
 
 const navigation = vi.hoisted(() => ({ pathname: "/library", push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -155,7 +156,6 @@ describe("Search conversations (#107)", () => {
   it("opens a conversation on the Ask screen at the matching turn and highlights it in the sidebar", async () => {
     navigation.pathname = "/";
     api();
-    localStorage.setItem("plg_collapsed_groups", JSON.stringify(["g1"])); // its group is collapsed
     server.use(
       http.get("/api/threads/t1", () =>
         HttpResponse.json({
@@ -175,7 +175,10 @@ describe("Search conversations (#107)", () => {
       http.get("/api/threads/:id/runs/latest", () => HttpResponse.json({ detail: "none" }, { status: 404 })),
     );
     const user = userEvent.setup();
-    render(inShell(<AskScreen />));
+    // Its group is folded, and so is Groups, the section holding it (#128): both unfold to show it.
+    const folds: OfficerSettings = { ...DEFAULT_SETTINGS, folded_sections: ["groups", "recent"], folded_groups: ["g1"] };
+    server.use(http.get("/api/settings", () => HttpResponse.json(folds)));
+    render(inShell(<AskScreen />, OFFICER, folds));
     await user.keyboard("{Control>}k{/Control}");
     await user.type(field(), "arrears");
     await options();
@@ -187,6 +190,7 @@ describe("Search conversations (#107)", () => {
     expect(turn.closest("li")).toHaveAttribute("data-found");
     const sidebar = screen.getByRole("navigation", { name: "Conversations" });
     expect(within(sidebar).getByRole("button", { name: ARREARS.title })).toHaveAttribute("aria-current", "true");
+    expect(within(sidebar).getByRole("button", { name: /^Recent conversations, / })).toHaveAttribute("aria-expanded", "false");
   });
 });
 

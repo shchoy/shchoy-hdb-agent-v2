@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { Group } from "@/lib/events";
-import { ChevronIcon, MoreIcon, PlusIcon } from "./icons";
+import { FoldButton } from "./FoldButton";
+import { MoreIcon, PlusIcon } from "./icons";
 import { MENU_ITEMS, onMenuKey, refusalDetail, setPinned, tidy, type DragHandle, type DropZone } from "./menu";
 import { useShell } from "./ShellContext";
 import styles from "./shell.module.css";
@@ -203,23 +204,7 @@ export function GroupSection({
       ) : (
         <div className={styles.row} draggable={drag ? true : undefined} {...drag}>
           <h3 className={styles.groupName}>
-            <button
-              type="button"
-              className={styles.toggle}
-              aria-expanded={expanded}
-              aria-controls={expanded ? listId : undefined}
-              onClick={onToggle}
-            >
-              <ChevronIcon />
-              {/* Named "<name>, <n> conversations" by one hidden text, so the name begins with what is shown. */}
-              <span className={styles.groupTitle} aria-hidden="true">
-                {group.name}
-              </span>
-              <span className={styles.count} aria-hidden="true">
-                {count}
-              </span>
-              <span className={styles.visuallyHidden}>{`${group.name}, ${count} conversation${count === 1 ? "" : "s"}`}</span>
-            </button>
+            <FoldButton name={group.name} count={count} expanded={expanded} controls={listId} onToggle={onToggle} />
           </h3>
           <button
             ref={options}

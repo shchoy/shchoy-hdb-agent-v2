@@ -16,6 +16,7 @@ import {
   OFFICER,
   resetSettings,
   saveSettings,
+  savedAfter,
   sourcesPanel,
   visit,
   seriousViolations,
@@ -412,6 +413,45 @@ for (const colorScheme of ["light", "dark"] as const) {
       await drawer.getByRole("menuitem", { name: "Delete group" }).click();
       await drawer.getByRole("group", { name: `Delete group ${name}?` }).getByRole("button", { name: "Delete group" }).click();
       await expect(drawer.getByRole("list", { name, exact: true })).toHaveCount(0);
+    });
+
+    test("the sidebar's sections and a group folded, also in the drawer (#128)", async ({ page }) => {
+      await signIn(page, OFFICER);
+      const name = `Axe folded ${colorScheme} ${Date.now()}`;
+      const created = await page.request.post("/api/groups", { data: { name } });
+      expect(created.ok()).toBe(true);
+      const { group_id } = (await created.json()) as { group_id: string };
+      try {
+        // A pinned group (so Pinned shows), itself folded, with Groups and Recent conversations folded.
+        expect((await page.request.put(`/api/groups/${group_id}/pin`, { data: { pinned: true } })).ok()).toBe(true);
+        await saveSettings(page, { folded_sections: ["groups", "recent"], folded_groups: [group_id] });
+        await visit(page, "/library");
+        const conversations = page.getByRole("navigation", { name: "Conversations" });
+        await expect(conversations.getByRole("button", { name: `${name}, 0 conversations` })).toHaveAttribute("aria-expanded", "false");
+        await expect(conversations.getByRole("button", { name: "Groups", exact: true })).toHaveAttribute("aria-expanded", "false");
+        await conversations.getByRole("button", { name: /^Recent conversations, / }).focus();
+        await expect(conversations.getByRole("button", { name: /^Recent conversations, / })).toHaveAttribute("aria-expanded", "false");
+        expect(await seriousViolations(page)).toEqual([]);
+
+        // Pinned folded too: only the three headings.
+        await savedAfter(page, () => conversations.getByRole("button", { name: "Pinned", exact: true }).click());
+        await expect(conversations.getByRole("list", { name: "Pinned" })).toHaveCount(0);
+        expect(await seriousViolations(page)).toEqual([]);
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.getByRole("button", { name: "Menu", exact: true }).click();
+        const drawer = page.getByRole("dialog", { name: "Menu" });
+        await expect(drawer.getByRole("button", { name: "Pinned", exact: true })).toHaveAttribute("aria-expanded", "false");
+        expect(await seriousViolations(page)).toEqual([]);
+        await savedAfter(page, () => drawer.getByRole("button", { name: "Pinned", exact: true }).click());
+        await expect(drawer.getByRole("button", { name: `${name}, 0 conversations` })).toHaveAttribute("aria-expanded", "false");
+        expect(await seriousViolations(page)).toEqual([]);
+      } finally {
+        // Leave the shared server as found, once a fold still waiting to be saved (a failed step) has gone.
+        await page.waitForTimeout(1_000);
+        await page.request.delete(`/api/groups/${group_id}`);
+        await resetSettings(page, OFFICER);
+      }
     });
 
     test("the sidebar as a drawer on a phone", async ({ page }) => {

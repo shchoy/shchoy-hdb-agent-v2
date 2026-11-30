@@ -17,6 +17,7 @@ import {
   askInNewConversation,
   marker,
   openConversation,
+  savedAfter,
   seriousViolations,
   signIn,
   sourcesPanel,
@@ -453,23 +454,27 @@ test("an officer groups a conversation by keyboard, sees the group in another br
   const inGroup = conversations.getByRole("list", { name, exact: true });
   await expect(inGroup.getByRole("button", { name: `Options for ${QUESTION}` })).toBeFocused();
 
-  // Collapsed state is remembered in this browser.
-  await toggle.click();
+  // Folded, and saved with the officer's settings (#128): still folded after a reload.
+  await savedAfter(page, () => toggle.click());
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await page.reload();
   await page.waitForLoadState("networkidle");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await toggle.click();
 
-  // Another browser: the same group and membership (server-side), expanded (its own browser state).
+  // Another browser: the same group, folded there too; unfolded, it holds the conversation (server-side).
   const elsewhere = await browser.newPage();
   await signIn(elsewhere, OFFICER);
+  const toggleElsewhere = elsewhere
+    .getByRole("navigation", { name: "Conversations" })
+    .getByRole("button", { name: new RegExp(`^${name}, \\d+ conversations?$`) });
+  await expect(toggleElsewhere).toHaveAttribute("aria-expanded", "false");
+  await savedAfter(elsewhere, () => toggleElsewhere.click());
   await expect(
     elsewhere.getByRole("list", { name, exact: true }).getByRole("button", { name: QUESTION, exact: true }),
   ).toBeVisible();
   await elsewhere.close();
 
-  // Deleting the group puts the conversation back in Recent; the conversation itself stays.
+  // Deleting the group (still folded here) puts the conversation back in Recent; the conversation itself stays.
   await conversations.getByRole("button", { name: `Options for group ${name}` }).click();
   await page.getByRole("menuitem", { name: "Delete group" }).click();
   await conversations.getByRole("group", { name: `Delete group ${name}?` }).getByRole("button", { name: "Delete group" }).click();

@@ -5,7 +5,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskScreen } from "@/app/AskScreen";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
-import { server } from "@/test/msw";
+import { server, settingsSaves } from "@/test/msw";
 import { inShell, OFFICER } from "@/test/shell";
 import { approvalsFixture, fixture, sseResponse } from "@/test/sse";
 import { useShell } from "./ShellContext";
@@ -251,22 +251,10 @@ describe("Drawer", () => {
 });
 
 describe("Hiding the sidebar (#126)", () => {
-  /** The settings saves the shell sends (plg-api answers with the officer's settings after each). */
-  function saves() {
-    const sent: unknown[] = [];
-    server.use(
-      http.patch("/api/settings", async ({ request }) => {
-        const changes = (await request.json()) as Record<string, unknown>;
-        sent.push(changes);
-        return HttpResponse.json({ ...DEFAULT_SETTINGS, ...changes });
-      }),
-    );
-    return sent;
-  }
 
   it("Hide menu hides it; Show menu takes focus at the top left, Search and New conversation beside it; the choice is saved", async () => {
     api();
-    const sent = saves();
+    const sent = settingsSaves();
     navigation.pathname = "/library";
     const user = userEvent.setup();
     render(inShell(<button type="button">On the screen</button>));
@@ -298,7 +286,7 @@ describe("Hiding the sidebar (#126)", () => {
     api();
     const hidden = { ...DEFAULT_SETTINGS, sidebar: "hidden" } as const;
     server.use(http.get("/api/settings", () => HttpResponse.json(hidden)));
-    const sent = saves();
+    const sent = settingsSaves();
     const user = userEvent.setup();
     render(inShell(<p>screen</p>, OFFICER, hidden));
     expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
@@ -313,7 +301,7 @@ describe("Hiding the sidebar (#126)", () => {
 
   it("Ctrl+B or ⌘B hides and shows it from anywhere, focus moving likewise", async () => {
     api();
-    const sent = saves();
+    const sent = settingsSaves();
     const user = userEvent.setup();
     render(inShell(<textarea aria-label="Your question" />));
     await user.click(screen.getByLabelText("Your question"));
@@ -430,7 +418,7 @@ describe("Hiding the sidebar (#126)", () => {
       narrowWindow();
       const hidden = { ...DEFAULT_SETTINGS, sidebar: "hidden" } as const;
       server.use(http.get("/api/settings", () => HttpResponse.json(hidden)));
-      const sent = saves();
+      const sent = settingsSaves();
       const user = userEvent.setup();
       render(inShell(<p>screen</p>, OFFICER, hidden));
 
@@ -454,18 +442,6 @@ describe("Hiding the sidebar (#126)", () => {
 });
 
 describe("Resizing the sidebar (#127)", () => {
-  /** The settings saves the shell sends (plg-api answers with the officer's settings after each). */
-  function saves() {
-    const sent: unknown[] = [];
-    server.use(
-      http.patch("/api/settings", async ({ request }) => {
-        const changes = (await request.json()) as Record<string, unknown>;
-        sent.push(changes);
-        return HttpResponse.json({ ...DEFAULT_SETTINGS, ...changes });
-      }),
-    );
-    return sent;
-  }
 
   function edge() {
     return screen.getByRole("separator", { name: "Resize menu" });
@@ -505,7 +481,7 @@ describe("Resizing the sidebar (#127)", () => {
 
   it("steps by half a rem with the arrow keys, 2rem with Page Up / Down, to its limits with Home / End; each step saved", async () => {
     api();
-    const sent = saves();
+    const sent = settingsSaves();
     const user = userEvent.setup();
     render(inShell(<p>screen</p>));
     edge().focus();
@@ -531,7 +507,7 @@ describe("Resizing the sidebar (#127)", () => {
 
   it("follows the pointer while dragged, within the limits, and saves the width once, when the drag ends", async () => {
     api();
-    const sent = saves();
+    const sent = settingsSaves();
     render(inShell(<p>screen</p>));
     const at = 17 * 16;
 
@@ -557,7 +533,7 @@ describe("Resizing the sidebar (#127)", () => {
 
   it("drops a drag the sidebar is hidden during: unsaved, and shown again at the saved width", async () => {
     api();
-    const sent = saves();
+    const sent = settingsSaves();
     const user = userEvent.setup();
     render(inShell(<p>screen</p>));
 
@@ -575,7 +551,7 @@ describe("Resizing the sidebar (#127)", () => {
 
   it("saves nothing for a press that doesn't move it", async () => {
     api();
-    const sent = saves();
+    const sent = settingsSaves();
     render(inShell(<p>screen</p>));
 
     fireEvent.pointerDown(edge(), { clientX: 272, button: 0, pointerId: 1 });
@@ -590,7 +566,7 @@ describe("Resizing the sidebar (#127)", () => {
     api();
     const wide = { ...DEFAULT_SETTINGS, sidebar_width: 25 };
     server.use(http.get("/api/settings", () => HttpResponse.json(wide)));
-    const sent = saves();
+    const sent = settingsSaves();
     const user = userEvent.setup();
     render(inShell(<p>screen</p>, OFFICER, wide));
 
@@ -604,7 +580,7 @@ describe("Resizing the sidebar (#127)", () => {
     api();
     const hidden = { ...DEFAULT_SETTINGS, sidebar: "hidden", sidebar_width: 24 } as const;
     server.use(http.get("/api/settings", () => HttpResponse.json(hidden)));
-    saves();
+    settingsSaves();
     const user = userEvent.setup();
     render(inShell(<p>screen</p>, OFFICER, hidden));
     expect(screen.queryByRole("separator")).toBeNull();

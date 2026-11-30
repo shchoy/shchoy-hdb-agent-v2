@@ -2,8 +2,9 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { server } from "@/test/msw";
-import { inShell } from "@/test/shell";
+import { server, settingsSaves } from "@/test/msw";
+import { DEFAULT_SETTINGS } from "@/lib/settings";
+import { inShell, OFFICER } from "@/test/shell";
 
 const navigation = vi.hoisted(() => ({ pathname: "/library", push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -82,8 +83,9 @@ async function moveTo(user: ReturnType<typeof userEvent.setup>, title: string, d
   await user.click(screen.getByRole("menuitemradio", { name: destination }));
 }
 
+/** The unpinned groups' names, in order. */
 const groupNames = () =>
-  within(conversations())
+  within(screen.getByRole("list", { name: "Groups" }))
     .queryAllByRole("button", { name: /, \d+ conversations?$/ })
     .map((b) => b.textContent?.replace(/\d+.*$/, ""));
 
@@ -116,7 +118,6 @@ const THREE = [
 
 beforeEach(() => {
   sessionStorage.clear();
-  localStorage.clear();
   navigation.pathname = "/library";
 });
 
@@ -252,16 +253,17 @@ describe("Conversation groups", () => {
     expect(titles(recent())).toEqual(["What is a letter of demand?", "Arrears for Cendana"]);
     expect(requests).toEqual(["DELETE group g1"]);
     expect(announced()).toHaveTextContent("Deleted group Arrears. Its conversations are back in Recent.");
-    expect(screen.getByRole("heading", { name: "Groups" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Groups" })).toHaveFocus();
   });
 
-  it("collapses and expands a group, remembered in the browser", async () => {
+  it("collapses and expands a group, saved with the officer's settings (#128)", async () => {
     api({
       groups: [{ group_id: "g1", name: "Arrears" }],
       threads: [{ thread_id: "t1", title: "In a group", updated_at: "2026-11-01T10:00:00Z", group_id: "g1" }],
     });
+    const saves = settingsSaves();
     const user = userEvent.setup();
-    const { unmount } = render(inShell(<p>screen</p>));
+    render(inShell(<p>screen</p>));
     const toggle = await screen.findByRole("button", { name: /^Arrears/, expanded: true });
     expect(toggle).toHaveAccessibleName("Arrears, 1 conversation");
 
@@ -269,20 +271,19 @@ describe("Conversation groups", () => {
 
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("button", { name: "In a group" })).not.toBeInTheDocument();
-    unmount();
+    await waitFor(() => expect(saves).toEqual([{ folded_groups: ["g1"] }]), { timeout: 3000 });
 
-    render(inShell(<p>screen</p>));
-    const again = await screen.findByRole("button", { name: /^Arrears/ });
-    expect(again).toHaveAttribute("aria-expanded", "false");
-    await user.click(again);
+    await user.click(toggle);
     expect(screen.getByRole("button", { name: "In a group" })).toBeInTheDocument();
+    await waitFor(() => expect(saves).toEqual([{ folded_groups: ["g1"] }, { folded_groups: [] }]), { timeout: 3000 });
   });
 
   it("moving into a collapsed group opens it, so the moved conversation keeps focus", async () => {
-    localStorage.setItem("plg_collapsed_groups", JSON.stringify(["g1"]));
     api({ groups: [{ group_id: "g1", name: "Arrears" }] });
     const user = userEvent.setup();
-    render(inShell(<p>screen</p>));
+    const folds = { ...DEFAULT_SETTINGS, folded_groups: ["g1"] };
+    server.use(http.get("/api/settings", () => HttpResponse.json(folds)));
+    render(inShell(<p>screen</p>, OFFICER, folds));
 
     await moveTo(user, "Arrears for Cendana", "Arrears");
 
@@ -336,7 +337,7 @@ describe("Ordering groups and dragging (#101)", () => {
     expect(announced()).toHaveTextContent("Moved Arrears for Cendana to Arrears");
     expect(navigation.push).not.toHaveBeenCalled();
 
-    drag(within(group("Arrears")).getByRole("button", { name: "Arrears for Cendana" }), screen.getByRole("heading", { name: "Recent conversations" }));
+    drag(within(group("Arrears")).getByRole("button", { name: "Arrears for Cendana" }), screen.getByRole("button", { name: /^Recent conversations, / }));
 
     await waitFor(() => expect(titles(recent())).toContain("Arrears for Cendana"));
     expect(announced()).toHaveTextContent("Moved Arrears for Cendana to Recent");

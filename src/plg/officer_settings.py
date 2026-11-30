@@ -13,9 +13,9 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, TypeVar
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 ThemeChoice = Literal["light", "dark", "system"]
 
@@ -60,6 +60,27 @@ SidebarWidth = Annotated[
     AfterValidator(_quarter_rem),
 ]
 
+SidebarSection = Literal["pinned", "groups", "recent"]
+"""The sidebar's sections that fold from their headings (#128): Pinned, Groups and Recent conversations."""
+
+FOLDED_GROUPS_MAX = 50
+"""The most conversation groups kept folded (#128): the settings' copy in the browser's cookie must fit in 4 KB."""
+
+GroupId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")]
+"""A conversation group's ID, as ThreadStore.create_group makes it (a UUID)."""
+
+_Fold = TypeVar("_Fold")
+
+
+def _named_once(folds: list[_Fold]) -> list[_Fold]:
+    if len(set(folds)) != len(folds):
+        raise ValueError("must name each one once")
+    return folds
+
+
+FoldedSections = Annotated[list[SidebarSection], AfterValidator(_named_once)]
+FoldedGroups = Annotated[list[GroupId], Field(max_length=FOLDED_GROUPS_MAX), AfterValidator(_named_once)]
+
 
 class OfficerSettings(BaseModel):
     """Everything an officer can set, each with the value they saved, else its default."""
@@ -76,6 +97,10 @@ class OfficerSettings(BaseModel):
     """The sidebar on a desktop (#126), shown beside the screen or hidden (Show menu brings it back)."""
     sidebar_width: SidebarWidth = SIDEBAR_WIDTH_DEFAULT
     """The sidebar's width on a desktop (#127), in rem, set by dragging its edge; kept while it is hidden."""
+    folded_sections: FoldedSections = []
+    """The sidebar's sections folded (#128), so only their headings show; the others are unfolded."""
+    folded_groups: FoldedGroups = []
+    """The conversation groups folded (#128), by group ID; a deleted group is dropped from them by the sidebar."""
 
 
 class SettingsUpdate(BaseModel):
@@ -89,6 +114,8 @@ class SettingsUpdate(BaseModel):
     color_scheme: ColorScheme | None = None
     sidebar: SidebarChoice | None = None
     sidebar_width: SidebarWidth | None = None
+    folded_sections: FoldedSections | None = None
+    folded_groups: FoldedGroups | None = None
 
 
 class SettingsStore:

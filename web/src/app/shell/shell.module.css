@@ -580,6 +580,12 @@
     transition: background-color 0.1s;
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .edge::after {
+      transition: none;
+    }
+  }
+
   .edge:hover::after,
   .edge:focus-visible::after,
   :global(html[data-resizing="sidebar"]) .edge::after {

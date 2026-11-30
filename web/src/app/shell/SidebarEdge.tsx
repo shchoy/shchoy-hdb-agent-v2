@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { SIDEBAR_WIDTH, sidebarWidth } from "@/lib/settings";
+import { SIDEBAR_WIDTH, clampSidebarWidth } from "@/lib/settings";
 import styles from "./shell.module.css";
 
 /** Arrow keys step half a rem; Page Up / Page Down 2rem; Home / End go to the limits. */
@@ -33,34 +33,44 @@ export function SidebarEdge({
   onCommit,
 }: {
   width: number;
-  /** The width while dragged, not yet saved; null once the drag is over. */
+  /** The width while dragged, not yet saved; null once the drag is over (a stable function, e.g. a state setter). */
   onResize: (width: number | null) => void;
   onCommit: (width: number) => void;
 }) {
-  /** The drag under way: where the pointer and the width started, and the width it has reached. */
-  const drag = useRef<{ x: number; from: number; to: number } | null>(null);
-  /** Ends the drag under way, if any (also on unmount). */
+  /** The drag under way: where the pointer and the width started, the width it has reached, and whether it moved. */
+  const drag = useRef<{ x: number; from: number; to: number; moved: boolean } | null>(null);
+  /** Ends the drag under way, if any. */
   const stop = useRef<() => void>(() => {});
 
-  useEffect(() => () => stop.current(), []);
+  // Gone mid-drag (the sidebar hidden, a dialog opened): the drag is dropped, unsaved, and the saved width shows again.
+  useEffect(
+    () => () => {
+      if (drag.current) onResize(null);
+      stop.current();
+    },
+    [onResize],
+  );
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault(); // no text selected along the way
     stop.current();
-    drag.current = { x: event.clientX, from: width, to: width };
+    drag.current = { x: event.clientX, from: width, to: width, moved: false };
+    // Captured, so the drag carries on over the letter preview's frame and ends wherever the button is released.
+    event.currentTarget.setPointerCapture?.(event.pointerId);
     const rem = remPixels();
     const move = (e: PointerEvent) => {
       const d = drag.current;
       if (!d) return;
-      d.to = sidebarWidth(d.from + (e.clientX - d.x) / rem);
+      d.to = clampSidebarWidth(d.from + (e.clientX - d.x) / rem);
+      d.moved ||= d.to !== d.from;
       onResize(d.to);
     };
     const end = () => {
       const d = drag.current;
       stop.current();
       if (!d) return;
-      if (d.to !== d.from) onCommit(d.to); // applied at once, so dropping the dragged width shows no jump
+      if (d.moved) onCommit(d.to); // applied at once, so dropping the dragged width shows no jump
       onResize(null);
     };
     window.addEventListener("pointermove", move);
@@ -81,7 +91,7 @@ export function SidebarEdge({
     const step = STEPS[event.key];
     if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
-    const next = sidebarWidth(step(width));
+    const next = clampSidebarWidth(step(width));
     if (next !== width) onCommit(next);
   };
 

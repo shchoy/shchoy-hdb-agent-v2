@@ -108,8 +108,8 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
   /** Hidden on a desktop (#126): rendered from the settings' cookie copy, so the first paint is right. */
   const sidebarHidden = settings.sidebar === "hidden";
   /** The sidebar's width while its edge is dragged (#127), before it is saved; null otherwise. */
-  const [resizing, setResizing] = useState<number | null>(null);
-  const width = resizing ?? settings.sidebar_width;
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const width = dragWidth ?? settings.sidebar_width;
   const hideButton = useRef<HTMLButtonElement>(null);
   const showButton = useRef<HTMLButtonElement>(null);
   /** Show menu and its neighbours, while the sidebar is hidden. */
@@ -714,7 +714,7 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
 
         {!sidebarGone && !drawerOpen && (
           <div className={styles.edgeZone} inert={behindDialog || undefined}>
-            <SidebarEdge width={width} onResize={setResizing} onCommit={(w) => void save({ sidebar_width: w })} />
+            <SidebarEdge width={width} onResize={setDragWidth} onCommit={(w) => void save({ sidebar_width: w })} />
           </div>
         )}
 

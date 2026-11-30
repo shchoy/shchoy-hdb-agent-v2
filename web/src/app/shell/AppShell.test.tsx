@@ -555,6 +555,24 @@ describe("Resizing the sidebar (#127)", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("drops a drag the sidebar is hidden during: unsaved, and shown again at the saved width", async () => {
+    api();
+    const sent = saves();
+    const user = userEvent.setup();
+    render(inShell(<p>screen</p>));
+
+    fireEvent.pointerDown(edge(), { clientX: 272, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(window, { clientX: 352, pointerId: 1 });
+    expectWidth(22);
+    await user.keyboard("{Control>}b{/Control}");
+    expect(screen.queryByRole("separator")).toBeNull();
+    fireEvent.pointerUp(window, { clientX: 352, pointerId: 1 });
+    await user.click(screen.getByRole("button", { name: "Show menu" }));
+
+    expectWidth(17);
+    await waitFor(() => expect(sent).toEqual([{ sidebar: "hidden" }, { sidebar: "shown" }]));
+  });
+
   it("saves nothing for a press that doesn't move it", async () => {
     api();
     const sent = saves();

@@ -48,7 +48,7 @@ export const SIDEBAR_CHOICES = ["shown", "hidden"] as const satisfies readonly S
 export const SIDEBAR_WIDTH = { min: 14, max: 28, default: DEFAULT_SETTINGS.sidebar_width, quantum: 0.25 } as const;
 
 /** `rem` as a width the sidebar can take: within the limits, to the nearest quarter rem. */
-export function sidebarWidth(rem: number): number {
+export function clampSidebarWidth(rem: number): number {
   const quarters = Math.round(rem / SIDEBAR_WIDTH.quantum) * SIDEBAR_WIDTH.quantum;
   return Math.min(Math.max(quarters, SIDEBAR_WIDTH.min), SIDEBAR_WIDTH.max);
 }
@@ -69,7 +69,7 @@ const settingsSchema = z
     sidebar: z.enum(SIDEBAR_CHOICES).catch(DEFAULT_SETTINGS.sidebar),
     sidebar_width: z
       .number()
-      .refine((w) => sidebarWidth(w) === w)
+      .refine((w) => clampSidebarWidth(w) === w)
       .catch(DEFAULT_SETTINGS.sidebar_width),
   })
   .catch(DEFAULT_SETTINGS);

@@ -1,7 +1,21 @@
 "use client";
 
-import { useId, useState, type ReactNode, type Ref } from "react";
+import { useId, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import styles from "./shell.module.css";
+
+/**
+ * The props of what holds a tooltip and its control (styles.tipped: hovering it or focusing its control by keyboard
+ * shows the tooltip): Escape hides the tooltip until the pointer or focus leaves (WCAG 1.4.13).
+ */
+export function useDismissible() {
+  const [dismissed, setDismissed] = useState(false);
+  return {
+    "data-dismissed": dismissed || undefined,
+    onKeyDown: (event: KeyboardEvent) => event.key === "Escape" && setDismissed(true),
+    onMouseLeave: () => setDismissed(false),
+    onBlur: () => setDismissed(false),
+  };
+}
 
 /**
  * An icon-only control's name, shown as a tooltip on hover and keyboard focus (#123). It names the control too
@@ -22,15 +36,9 @@ export function Tooltip({
   children: (labelledBy: string) => ReactNode;
 }) {
   const id = useId();
-  const [dismissed, setDismissed] = useState(false);
+  const dismissible = useDismissible();
   return (
-    <span
-      className={styles.tipped}
-      data-dismissed={dismissed || undefined}
-      onKeyDown={(event) => event.key === "Escape" && setDismissed(true)}
-      onMouseLeave={() => setDismissed(false)}
-      onBlur={() => setDismissed(false)}
-    >
+    <span className={styles.tipped} {...dismissible}>
       {children(id)}
       <span role="tooltip" className={styles.tip} data-placement={placement}>
         <span id={id}>{label}</span>

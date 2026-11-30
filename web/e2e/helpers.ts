@@ -133,6 +133,21 @@ export function openConversation(page: Page): Locator {
     .last();
 }
 
+/** How many approvals wait for the signed-in officer: what the sidebar counts (#129). */
+export async function pendingApprovals(page: Page): Promise<number> {
+  let count = 0;
+  // Retried, as in signIn: the dev server may reset a pooled connection.
+  await expect(async () => {
+    const response = await page.request.get("/api/approvals?status=pending");
+    expect(response.ok()).toBe(true);
+    count = ((await response.json()) as unknown[]).length;
+  }).toPass({ timeout: 30_000 });
+  return count;
+}
+
+/** The Workspace heading's words for `n` approvals waiting (#129). */
+export const waitingWords = (n: number) => `${n} pending approval${n === 1 ? "" : "s"}`;
+
 /** Every setting's default (#123, #124, #125, #126, #127, #128). */
 const DEFAULT_SETTINGS = {
   theme: "system",

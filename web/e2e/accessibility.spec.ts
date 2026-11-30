@@ -14,6 +14,7 @@ import {
   marker,
   openConversation,
   OFFICER,
+  pendingApprovals,
   resetSettings,
   saveSettings,
   savedAfter,
@@ -21,6 +22,7 @@ import {
   visit,
   seriousViolations,
   signIn,
+  waitingWords,
 } from "./helpers";
 
 /**
@@ -415,6 +417,32 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(drawer.getByRole("list", { name, exact: true })).toHaveCount(0);
     });
 
+    test("Workspace folded with a letter waiting, its count's words shown, also in the drawer (#129)", async ({ page }) => {
+      await signIn(page, OFFICER);
+      try {
+        if ((await pendingApprovals(page)) === 0) {
+          await askInNewConversation(page, REMINDER_GOLDEN_LEAF);
+          await expect(answer(page)).toContainText("It waits for your approval.");
+        }
+        const words = waitingWords(await pendingApprovals(page));
+        await saveSettings(page, { folded_sections: ["workspace"] });
+        await visit(page, "/library");
+        const workspace = page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: `Workspace, ${words}` });
+        await expect(workspace).toHaveAttribute("aria-expanded", "false");
+        await workspace.hover();
+        await expect(page.getByRole("tooltip", { name: words })).toBeVisible();
+        expect(await seriousViolations(page)).toEqual([]);
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.getByRole("button", { name: "Menu", exact: true }).click();
+        const drawer = page.getByRole("dialog", { name: "Menu" });
+        await expect(drawer.getByRole("button", { name: `Workspace, ${words}` })).toHaveAttribute("aria-expanded", "false");
+        expect(await seriousViolations(page)).toEqual([]);
+      } finally {
+        await resetSettings(page, OFFICER);
+      }
+    });
+
     test("the sidebar's sections and a group folded, also in the drawer (#128)", async ({ page }) => {
       await signIn(page, OFFICER);
       const name = `Axe folded ${colorScheme} ${Date.now()}`;
@@ -463,7 +491,8 @@ for (const colorScheme of ["light", "dark"] as const) {
 
       await menu.click();
       const drawer = page.getByRole("dialog", { name: "Menu" });
-      await expect(drawer.getByRole("link", { name: "Ask", exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(drawer.getByRole("button", { name: /^Workspace/ })).toHaveAttribute("aria-expanded", "true");
+      await expect(drawer.getByRole("link", { name: "Ask", exact: true })).toHaveCount(0); // #129
       // The footer (#123): the officer's name with Settings and Sign out, inside the drawer, its tooltip shown.
       await expect(drawer.getByText(`Signed in as ${OFFICER}`)).toBeVisible();
       await expect(drawer.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();

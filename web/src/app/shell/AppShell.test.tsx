@@ -46,17 +46,18 @@ describe("App shell", () => {
     render(inShell(<p>Tasks screen</p>));
 
     const links = within(sidebarNav()).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual([
-      "Ask",
-      "Approvals",
-      "Tasks",
-      "Document check",
-      "Library",
-      "Memory",
-    ]);
+    expect(links.map((l) => l.textContent)).toEqual(["Approvals", "Tasks", "Document check", "Library", "Memory"]);
     expect(within(sidebarNav()).getByRole("link", { name: "Tasks" })).toHaveAttribute("aria-current", "page");
-    expect(within(sidebarNav()).getByRole("link", { name: "Ask" })).not.toHaveAttribute("aria-current");
+    expect(within(sidebarNav()).getByRole("link", { name: "Library" })).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("main")).toHaveTextContent("Tasks screen");
+  });
+
+  it("has no Ask link (#129): on the Ask screen no section is current", () => {
+    api();
+    render(inShell(<p>Ask screen</p>));
+
+    expect(screen.queryByRole("link", { name: "Ask" })).toBeNull();
+    expect(within(sidebarNav()).queryByRole("link", { current: "page" })).toBeNull();
   });
 
   it("ends with only the officer's name, a Settings icon link and a Sign out icon button, each with a tooltip (#123)", () => {
@@ -293,7 +294,7 @@ describe("Hiding the sidebar (#126)", () => {
 
     await user.click(screen.getByRole("button", { name: "Show menu" }));
 
-    expect(within(sidebarNav()).getByRole("link", { name: "Ask" })).toBeInTheDocument();
+    expect(within(sidebarNav()).getByRole("link", { name: "Library" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hide menu" })).toHaveFocus();
     expect(screen.queryByRole("button", { name: "Show menu" })).toBeNull();
     await waitFor(() => expect(sent).toEqual([{ sidebar: "shown" }]));

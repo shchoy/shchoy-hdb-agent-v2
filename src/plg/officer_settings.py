@@ -60,8 +60,9 @@ SidebarWidth = Annotated[
     AfterValidator(_quarter_rem),
 ]
 
-SidebarSection = Literal["pinned", "groups", "recent"]
-"""The sidebar's sections that fold from their headings (#128): Pinned, Groups and Recent conversations."""
+SidebarSection = Literal["workspace", "pinned", "groups", "recent"]
+"""The sidebar's sections that fold from their headings: Workspace (#129: Approvals, Tasks, Document check, Library and
+Memory), Pinned, Groups and Recent conversations (#128)."""
 
 FOLDED_GROUPS_MAX = 50
 """The most conversation groups kept folded (#128): the settings' copy in the browser's cookie must fit in 4 KB."""

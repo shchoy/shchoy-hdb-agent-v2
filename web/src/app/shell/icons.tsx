@@ -20,12 +20,6 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
-export const AskIcon = () => (
-  <Icon>
-    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-  </Icon>
-);
-
 export const ApprovalsIcon = () => (
   <Icon>
     <path d="M22 12h-6l-2 3h-4l-2-3H2" />

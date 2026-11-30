@@ -9,7 +9,6 @@ import { ACTIVE_THREAD, ACTIVE_TURN } from "../runClient";
 import { FoldButton } from "./FoldButton";
 import {
   ApprovalsIcon,
-  AskIcon,
   CloseIcon,
   DocCheckIcon,
   LibraryIcon,
@@ -30,10 +29,10 @@ import { SidebarEdge } from "./SidebarEdge";
 import { SourceDialog } from "./SourceDialog";
 import { ShellProvider, type ConversationControl, type Shell } from "./ShellContext";
 import styles from "./shell.module.css";
-import { IconButton } from "./Tooltip";
+import { IconButton, useDismissible } from "./Tooltip";
 
+/** The Workspace group's screens (#129). The Ask screen has no link: New conversation and the conversations lead there. */
 const SECTIONS = [
-  { href: "/", label: "Ask", Icon: AskIcon },
   { href: "/approvals", label: "Approvals", Icon: ApprovalsIcon },
   { href: "/tasks", label: "Tasks", Icon: TasksIcon },
   { href: "/doc-check", label: "Document check", Icon: DocCheckIcon },
@@ -69,12 +68,13 @@ const sameFolds = (a: readonly string[], b: readonly string[]) => a.length === b
 const sectionOf = (group: Group): SidebarSection => (group.pinned != null ? "pinned" : "groups");
 
 function current(pathname: string, href: string): boolean {
-  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 /**
- * The signed-in app's frame: a left sidebar (product, New conversation, sections, pending-approvals count, the officer's
- * pinned conversations and groups (#102, in pin order; a pinned conversation shows only there), then their other groups
+ * The signed-in app's frame: a left sidebar (product, New conversation, the Workspace screens with the pending-approvals
+ * count (#129: folded, its heading carries the count; no Ask link: New conversation and the conversations lead there),
+ * the officer's pinned conversations and groups (#102, in pin order; a pinned conversation shows only there), then their other groups
  * and the rest under Recent, then the officer's name with Settings and Sign out, #123) beside the screen. Conversations are dragged onto a group or Recent,
  * unpinned groups onto another to reorder them (#101); each has a menu way too. Below a tablet width the sidebar is a drawer behind a Menu button.
  * On a desktop the officer can hide it (#126, Hide menu or Ctrl/⌘B, saved with their settings): Show menu, Search and
@@ -133,6 +133,8 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
   const collapsedBar = useRef<HTMLDivElement>(null);
   /** The officer hid or showed the sidebar: once it has, focus moves to the toggle that brings it back. */
   const toggled = useRef(false);
+  /** Escape hides the Workspace count's tooltip (#129). */
+  const workspaceTip = useDismissible();
 
   const refresh = useCallback(() => {
     void fetch("/api/threads")
@@ -550,6 +552,10 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
   const unpinned = threads.filter((t) => t.pinned == null);
   const ungrouped = unpinned.filter((t) => groupOf(t) === null);
   const unpinnedGroups = groups.filter((g) => g.pinned == null);
+  /** Workspace (#129) folded while approvals wait: its heading counts them, so folding it never hides that they do. */
+  const workspaceOpen = !folded.has("workspace");
+  const workspaceBadge =
+    workspaceOpen || pending === 0 ? undefined : { count: pending, words: `${pending} pending approval${pending === 1 ? "" : "s"}` };
   const pinnedOpen = !folded.has("pinned");
   const groupsOpen = !folded.has("groups");
   const recentOpen = !folded.has("recent");
@@ -695,28 +701,48 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
           </button>
 
           <nav aria-label="Main" className={styles.sections}>
-            <ul>
-              {SECTIONS.map(({ href, label, Icon }) => (
-                <li key={href}>
-                  <Link
-                    href={href}
-                    aria-current={current(pathname, href) ? "page" : undefined}
-                    onClick={() => closeDrawer(false)}
-                  >
-                    <Icon />
-                    <span className={styles.sectionLabel}>{label}</span>
-                    {href === "/approvals" && pending > 0 && (
-                      <>
-                        <span className={styles.badge} aria-hidden="true">
-                          {pending}
-                        </span>
-                        <span className={styles.visuallyHidden}>{`, ${pending} pending`}</span>
-                      </>
-                    )}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            {/* Its tooltip beside the heading, not in it (the heading would read the words twice); always this wrapper,
+                so the button keeps focus as the count comes and goes. */}
+            <div className={styles.tipped} {...workspaceTip}>
+              <h2 className={styles.groupHeading}>
+                <FoldButton
+                  name="Workspace"
+                  badge={workspaceBadge}
+                  expanded={workspaceOpen}
+                  controls="workspace-sections"
+                  onToggle={() => toggle("workspace")}
+                />
+              </h2>
+              {workspaceBadge && (
+                <span role="tooltip" className={styles.tip}>
+                  {workspaceBadge.words}
+                </span>
+              )}
+            </div>
+            {workspaceOpen && (
+              <ul id="workspace-sections">
+                {SECTIONS.map(({ href, label, Icon }) => (
+                  <li key={href}>
+                    <Link
+                      href={href}
+                      aria-current={current(pathname, href) ? "page" : undefined}
+                      onClick={() => closeDrawer(false)}
+                    >
+                      <Icon />
+                      <span className={styles.sectionLabel}>{label}</span>
+                      {href === "/approvals" && pending > 0 && (
+                        <>
+                          <span className={styles.badge} aria-hidden="true">
+                            {pending}
+                          </span>
+                          <span className={styles.visuallyHidden}>{`, ${pending} pending`}</span>
+                        </>
+                      )}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
           </nav>
 
           <nav aria-label="Conversations" className={styles.conversations}>

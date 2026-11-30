@@ -1,8 +1,8 @@
 """Officer settings (#123): GET /settings and PATCH /settings save the signed-in officer's own app settings (the
 Light / Dark / System theme; the Ask conversation's text size and font, #124; the colour scheme, #125; the sidebar
-shown or hidden, #126; its width, #127; the sidebar's sections and groups folded, #128) in plg-api, so they follow the
-officer to any browser. A save names only the settings it changes; the rest keep their saved values. Another officer's
-settings are never read or written."""
+shown or hidden, #126; its width, #127; the sidebar's sections and groups folded, #128, Workspace among them, #129)
+in plg-api, so they follow the officer to any browser. A save names only the settings it changes; the rest keep their
+saved values. Another officer's settings are never read or written."""
 
 from __future__ import annotations
 
@@ -270,6 +270,24 @@ def test_nothing_is_folded_until_the_officer_folds_a_section_or_group_and_the_fo
     again = make_api(threads_db=db)
     assert settings(again) == {**DEFAULTS, "sidebar_width": 20, "folded_sections": ["groups"], "folded_groups": [GROUP_A, GROUP_B]}
     assert save(again, {"folded_sections": [], "folded_groups": []}).json() == {**DEFAULTS, "sidebar_width": 20}
+
+
+def test_the_workspace_section_folds_like_the_others_and_stays_folded_after_a_restart(
+    make_api: Callable[..., Api], tmp_path: Path
+) -> None:
+    """#129: Approvals, Tasks, Document check, Library and Memory sit under a Workspace heading that folds too."""
+    db = tmp_path / "settings.sqlite"
+    first = make_api(threads_db=db)
+    assert save(first, {"folded_sections": ["workspace", "recent"]}).json() == {
+        **DEFAULTS,
+        "folded_sections": ["workspace", "recent"],
+    }
+    assert save(first, {"folded_sections": ["workspace", "workspace"]}).status_code == 422
+    assert settings(first, OTHER)["folded_sections"] == []
+
+    first.client.__exit__(None, None, None)
+    again = make_api(threads_db=db)
+    assert settings(again)["folded_sections"] == ["workspace", "recent"]
 
 
 def test_an_unknown_section_a_fold_named_twice_or_too_many_groups_are_refused_and_folds_no_longer_offered_read_as_none(

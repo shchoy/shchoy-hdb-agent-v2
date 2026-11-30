@@ -17,7 +17,7 @@ export type ChatFont = OfficerSettings["chat_font"];
 export type ColorScheme = OfficerSettings["color_scheme"];
 /** The sidebar on a desktop (#126): shown beside the screen, or hidden to give the screen the full width. */
 export type SidebarChoice = OfficerSettings["sidebar"];
-/** A sidebar section that folds from its heading (#128): Pinned, Groups or Recent conversations. */
+/** A sidebar section that folds from its heading: Workspace (#129), Pinned, Groups or Recent conversations (#128). */
 export type SidebarSection = OfficerSettings["folded_sections"][number];
 
 export const SETTINGS_COOKIE = "plg_settings";
@@ -51,8 +51,8 @@ export const SIDEBAR_CHOICES = ["shown", "hidden"] as const satisfies readonly S
 /** The sidebar's width on a desktop (#127), in rem: its edge is dragged (or stepped) between the limits, by quarter rems. */
 export const SIDEBAR_WIDTH = { min: 14, max: 28, default: DEFAULT_SETTINGS.sidebar_width, quantum: 0.25 } as const;
 
-/** The sidebar's sections that fold from their headings, top to bottom (#128). */
-export const SIDEBAR_SECTIONS = ["pinned", "groups", "recent"] as const satisfies readonly SidebarSection[];
+/** The sidebar's sections that fold from their headings, top to bottom (#128; Workspace, #129). */
+export const SIDEBAR_SECTIONS = ["workspace", "pinned", "groups", "recent"] as const satisfies readonly SidebarSection[];
 
 /** The most conversation groups kept folded (#128), as plg-api allows: the cookie copy must fit in a cookie. */
 export const FOLDED_GROUPS_MAX = 50;

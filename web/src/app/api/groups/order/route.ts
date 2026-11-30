@@ -5,8 +5,9 @@ import { sessionStaffId } from "@/lib/server/session";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Reorder the officer's groups (#101): `{group_ids}` (every group, once, in the new order) is passed on; plg-api's
- * reordered groups or refusal (409: the groups changed since, e.g. in another browser) is relayed. */
+/** Reorder the officer's groups (#101) and Recent conversations (#130): `{group_ids}` (every group and "recent", once
+ * each, in the new order) is passed on; plg-api's GroupList or refusal (409: the groups changed since, e.g. in another
+ * browser) is relayed. */
 export async function PUT(request: NextRequest): Promise<Response> {
   const staffId = sessionStaffId(request);
   if (!staffId) return NextResponse.json({ detail: "Not signed in" }, { status: 401 });

@@ -139,7 +139,7 @@ export async function pinGroup(staffId: string, groupId: string, pinned: boolean
   return { status: response.status, body: data ?? error };
 }
 
-/** The officer's own conversation groups. */
+/** The officer's own conversation groups, and Recent conversations' place among them (#130). */
 export async function listGroups(staffId: string): Promise<{ status: number; body: unknown }> {
   const { data, error, response } = await client().GET("/groups", {
     params: { header: { "x-plg-user": staffId } },
@@ -167,7 +167,8 @@ export async function renameGroup(
   return { status: response.status, body: data ?? error };
 }
 
-/** Puts the officer's groups in this order (every one of them, once): the reordered groups or a refusal (409 stale). */
+/** Puts the officer's groups and Recent conversations ("recent", #130) in this order (every one of them, once): the
+ * reordered GroupList or a refusal (409 stale). */
 export async function reorderGroups(staffId: string, groupIds: string[]): Promise<{ status: number; body: unknown }> {
   const { data, error, response } = await client().PUT("/groups/order", {
     params: { header: { "x-plg-user": staffId } },

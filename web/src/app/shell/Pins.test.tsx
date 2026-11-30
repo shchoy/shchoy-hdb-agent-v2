@@ -32,7 +32,7 @@ function api(start: { threads: Thread[]; groups?: Group[]; refusePin?: boolean }
   server.use(
     http.get("/api/threads", () => HttpResponse.json(threads)),
     http.get("/api/approvals", () => HttpResponse.json([])),
-    http.get("/api/groups", () => HttpResponse.json(groups)),
+    http.get("/api/groups", () => HttpResponse.json({ groups, recent: groups.length })),
     http.put("/api/threads/:id/pin", async ({ params, request }) => {
       const { pinned } = (await request.json()) as { pinned: boolean };
       requests.push(`PIN ${String(params.id)} ${pinned}`);

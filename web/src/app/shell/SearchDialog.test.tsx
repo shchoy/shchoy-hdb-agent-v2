@@ -49,7 +49,7 @@ function api(hits: ConversationHit[] = [ARREARS, LICENCE], documents: DocumentHi
         { thread_id: "t2", title: LICENCE.title, updated_at: LICENCE.updated_at, group_id: null, pinned: null },
       ]),
     ),
-    http.get("/api/groups", () => HttpResponse.json([{ group_id: "g1", name: "Arrears", pinned: null }])),
+    http.get("/api/groups", () => HttpResponse.json({ groups: [{ group_id: "g1", name: "Arrears", pinned: null }], recent: 1 })),
     http.get("/api/approvals", () => HttpResponse.json([])),
     http.get("/api/search", ({ request }) => {
       const q = new URL(request.url).searchParams.get("q") ?? "";

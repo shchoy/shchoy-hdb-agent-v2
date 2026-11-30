@@ -411,16 +411,18 @@
   padding-left: var(--space-4);
 }
 
-.group > .empty {
+/* A group's (or Recent's, #130) "No conversations …" line, under its name. */
+.group .empty {
   padding-left: calc(var(--space-4) + var(--space-3));
   margin-bottom: var(--space-1);
 }
 
+/* At the top of Groups (#130): Recent conversations, long, may be last in the list. */
 .newGroup {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin: 0 0 var(--space-3);
+  margin: 0 0 var(--space-1);
   padding: var(--space-1) var(--space-3);
 }
 
@@ -693,26 +695,18 @@
 }
 
 /* Drag and drop (#101): while a row is dragged, where it can go is outlined; the one it is over is tinted. */
-.group[data-drop="available"],
-.recent[data-drop="available"] {
+.group[data-drop="available"] {
   /* A text colour: well over 3:1 against the sidebar in both themes. */
   outline: 2px dashed var(--color-text-muted);
   outline-offset: -2px;
   border-radius: var(--radius-md);
 }
 
-.group[data-drop="over"],
-.recent[data-drop="over"] {
+.group[data-drop="over"] {
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;
   border-radius: var(--radius-md);
   background: var(--color-primary-tint);
-}
-
-.recent {
-  /* A drop target even when it holds nothing but its heading. */
-  min-height: var(--space-8);
-  padding-bottom: var(--space-1);
 }
 
 /* The sidebar's search box (#107): a button that opens the search dialog, shaped like a field. */

@@ -9,7 +9,7 @@ import { DEFAULT_SETTINGS, type OfficerSettings } from "@/lib/settings";
  * unless a test says otherwise.
  */
 export const server = setupServer(
-  http.get("/api/groups", () => HttpResponse.json([])),
+  http.get("/api/groups", () => HttpResponse.json({ groups: [], recent: 0 })),
   http.get("/api/settings", () => HttpResponse.json(DEFAULT_SETTINGS)),
   http.patch("/api/settings", async ({ request }) =>
     HttpResponse.json({ ...DEFAULT_SETTINGS, ...((await request.json()) as object) }),

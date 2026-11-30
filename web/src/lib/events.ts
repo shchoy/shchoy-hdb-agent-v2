@@ -31,6 +31,7 @@ export type AuditDocRef = Schemas["DocRef"];
 export type UserCtx = Schemas["UserCtx"];
 export type ThreadSummary = Schemas["ThreadSummary"];
 export type Group = Schemas["Group"];
+export type GroupList = Schemas["GroupList"];
 export type ConversationHit = Schemas["ConversationHit"];
 export type SearchResults = Schemas["SearchResults"];
 export type DocumentHit = Schemas["DocumentHit"];

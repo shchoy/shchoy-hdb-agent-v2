@@ -13,11 +13,13 @@ vi.mock("next/navigation", () => ({
 }));
 
 type Thread = { thread_id: string; title: string; updated_at: string; group_id: string | null };
-type Group = { group_id: string; name: string };
+type Group = { group_id: string; name: string; pinned?: number | null };
 
-/** plg-api's conversations and groups, changed as the BFF is asked to; every changing request is recorded. */
-function api(start: { groups?: Group[]; threads?: Thread[]; refuseMove?: string; refuseOrder?: boolean } = {}) {
+/** plg-api's conversations and groups (and Recent's place among them, #130: last unless `recent` says otherwise),
+ * changed as the BFF is asked to; every changing request is recorded. */
+function api(start: { groups?: Group[]; recent?: number; threads?: Thread[]; refuseMove?: string; refuseOrder?: boolean } = {}) {
   let groups: Group[] = start.groups ?? [];
+  let recent = start.recent ?? groups.length;
   let threads: Thread[] = start.threads ?? [
     { thread_id: "t9", title: "What is a letter of demand?", updated_at: "2026-11-02T10:00:00Z", group_id: null },
     { thread_id: "t8", title: "Arrears for Cendana", updated_at: "2026-11-01T10:00:00Z", group_id: null },
@@ -26,12 +28,16 @@ function api(start: { groups?: Group[]; threads?: Thread[]; refuseMove?: string;
   server.use(
     http.get("/api/threads", () => HttpResponse.json(threads)),
     http.get("/api/approvals", () => HttpResponse.json([])),
-    http.get("/api/groups", () => HttpResponse.json(groups)),
+    http.get("/api/groups", () => HttpResponse.json({ groups, recent })),
     http.post("/api/groups", async ({ request }) => {
       const { name } = (await request.json()) as { name: string };
       requests.push(`POST ${name}`);
       const group = { group_id: `g${groups.length + 1}`, name };
-      groups = [...groups, group];
+      if (groups.slice(recent).some((g) => g.pinned == null)) groups = [...groups, group];
+      else {
+        groups = [...groups.slice(0, recent), group, ...groups.slice(recent)];
+        recent += 1; // Recent last under Groups stays last
+      }
       return HttpResponse.json(group, { status: 201 });
     }),
     http.patch("/api/groups/:id", async ({ params, request }) => {
@@ -42,6 +48,8 @@ function api(start: { groups?: Group[]; threads?: Thread[]; refuseMove?: string;
     }),
     http.delete("/api/groups/:id", ({ params }) => {
       requests.push(`DELETE group ${String(params.id)}`);
+      const at = groups.findIndex((g) => g.group_id === params.id);
+      if (at >= 0 && at < recent) recent -= 1;
       groups = groups.filter((g) => g.group_id !== params.id);
       threads = threads.map((t) => (t.group_id === params.id ? { ...t, group_id: null } : t));
       return new HttpResponse(null, { status: 204 });
@@ -57,8 +65,9 @@ function api(start: { groups?: Group[]; threads?: Thread[]; refuseMove?: string;
       const { group_ids } = (await request.json()) as { group_ids: string[] };
       requests.push(`ORDER ${group_ids.join(",")}`);
       if (start.refuseOrder) return HttpResponse.json({ detail: "Your groups have changed: reload and try again" }, { status: 409 });
-      groups = group_ids.map((id) => groups.find((g) => g.group_id === id)!);
-      return HttpResponse.json(groups);
+      groups = group_ids.filter((id) => id !== "recent").map((id) => groups.find((g) => g.group_id === id)!);
+      recent = group_ids.indexOf("recent");
+      return HttpResponse.json({ groups, recent });
     }),
     http.delete("/api/threads/:id", ({ params }) => {
       requests.push(`DELETE ${String(params.id)}`);
@@ -83,7 +92,7 @@ async function moveTo(user: ReturnType<typeof userEvent.setup>, title: string, d
   await user.click(screen.getByRole("menuitemradio", { name: destination }));
 }
 
-/** The unpinned groups' names, in order. */
+/** The unpinned groups' names, in order, with Recent conversations at its place (#130). */
 const groupNames = () =>
   within(screen.getByRole("list", { name: "Groups" }))
     .queryAllByRole("button", { name: /, \d+ conversations?$/ })
@@ -302,16 +311,15 @@ describe("Ordering groups and dragging (#101)", () => {
     expect(screen.queryByRole("menuitem", { name: "Move up" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: "Move down" }));
 
-    await waitFor(() => expect(groupNames()).toEqual(["Renewals", "Arrears", "Works"]));
-    expect(announced()).toHaveTextContent("Moved group Arrears to position 2 of 3");
+    await waitFor(() => expect(groupNames()).toEqual(["Renewals", "Arrears", "Works", "Recent conversations"]));
+    expect(announced()).toHaveTextContent("Moved group Arrears to position 2 of 4");
     expect(screen.getByRole("button", { name: "Options for group Arrears" })).toHaveFocus();
 
     await user.click(screen.getByRole("button", { name: "Options for group Works" }));
-    expect(screen.queryByRole("menuitem", { name: "Move down" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: "Move up" }));
 
-    await waitFor(() => expect(groupNames()).toEqual(["Renewals", "Works", "Arrears"]));
-    expect(requests).toEqual(["ORDER g2,g1,g3", "ORDER g2,g3,g1"]);
+    await waitFor(() => expect(groupNames()).toEqual(["Renewals", "Works", "Arrears", "Recent conversations"]));
+    expect(requests).toEqual(["ORDER g2,g1,g3,recent", "ORDER g2,g3,g1,recent"]);
   });
 
   it("a refused reorder is shown and the sidebar reloads the groups", async () => {
@@ -323,7 +331,7 @@ describe("Ordering groups and dragging (#101)", () => {
     await user.click(screen.getByRole("menuitem", { name: "Move down" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Your groups have changed");
-    expect(groupNames()).toEqual(["Arrears", "Renewals", "Works"]);
+    expect(groupNames()).toEqual(["Arrears", "Renewals", "Works", "Recent conversations"]);
   });
 
   it("dragging a conversation onto a group moves it there, without opening it; onto Recent takes it out", async () => {
@@ -366,9 +374,9 @@ describe("Ordering groups and dragging (#101)", () => {
 
     drag(works, screen.getByRole("button", { name: /^Arrears, / }));
 
-    await waitFor(() => expect(groupNames()).toEqual(["Works", "Arrears", "Renewals"]));
-    expect(announced()).toHaveTextContent("Moved group Works to position 1 of 3");
-    expect(requests).toEqual(["ORDER g3,g1,g2"]);
+    await waitFor(() => expect(groupNames()).toEqual(["Works", "Arrears", "Renewals", "Recent conversations"]));
+    expect(announced()).toHaveTextContent("Moved group Works to position 1 of 4");
+    expect(requests).toEqual(["ORDER g3,g1,g2,recent"]);
   });
 
   it("dragging a group down onto another puts it in that group's place, below the ones it passed", async () => {
@@ -378,9 +386,9 @@ describe("Ordering groups and dragging (#101)", () => {
 
     drag(arrears, screen.getByRole("button", { name: /^Works, / }));
 
-    await waitFor(() => expect(groupNames()).toEqual(["Renewals", "Works", "Arrears"]));
-    expect(announced()).toHaveTextContent("Moved group Arrears to position 3 of 3");
-    expect(requests).toEqual(["ORDER g2,g3,g1"]);
+    await waitFor(() => expect(groupNames()).toEqual(["Renewals", "Works", "Arrears", "Recent conversations"]));
+    expect(announced()).toHaveTextContent("Moved group Arrears to position 3 of 4");
+    expect(requests).toEqual(["ORDER g2,g3,g1,recent"]);
   });
 
   it("a dragged row carries no text, so dropping it on a text field types nothing there", async () => {
@@ -398,3 +406,107 @@ describe("Ordering groups and dragging (#101)", () => {
   });
 });
 
+
+describe("Recent conversations among the groups (#130)", () => {
+  const options = () => screen.getByRole("button", { name: "Options for Recent conversations" });
+  const menuItems = () => within(screen.getByRole("menu", { name: "Recent conversations" })).getAllByRole("menuitem").map((i) => i.textContent);
+
+  it("sits at its place in the officer's order, among the groups", async () => {
+    api({ groups: THREE, recent: 1 });
+    render(inShell(<p>screen</p>));
+
+    await within(conversations()).findByRole("button", { name: "Recent conversations, 2 conversations" });
+    expect(groupNames()).toEqual(["Arrears", "Recent conversations", "Renewals", "Works"]);
+    expect(screen.getByRole("heading", { level: 3, name: "Recent conversations, 2 conversations" })).toBeInTheDocument();
+  });
+
+  it("Move up / Move down in its menu moves it among the groups, announced, focus kept on it; it has no Rename, Pin or Delete", async () => {
+    const requests = api({ groups: THREE });
+    const user = userEvent.setup();
+    render(inShell(<p>screen</p>));
+    await within(conversations()).findByRole("button", { name: "Recent conversations, 2 conversations" });
+
+    await user.click(options());
+    expect(menuItems()).toEqual(["Move up"]);
+    await user.click(screen.getByRole("menuitem", { name: "Move up" }));
+
+    await waitFor(() => expect(groupNames()).toEqual(["Arrears", "Renewals", "Recent conversations", "Works"]));
+    expect(announced()).toHaveTextContent("Moved Recent conversations to position 3 of 4");
+    expect(options()).toHaveFocus();
+
+    await user.keyboard("{Enter}");
+    expect(menuItems()).toEqual(["Move up", "Move down"]);
+    await user.keyboard("{ArrowDown}{Enter}");
+
+    await waitFor(() => expect(groupNames()).toEqual(["Arrears", "Renewals", "Works", "Recent conversations"]));
+    expect(announced()).toHaveTextContent("Moved Recent conversations to position 4 of 4");
+    expect(options()).toHaveFocus();
+    expect(requests).toEqual(["ORDER g1,g2,recent,g3", "ORDER g1,g2,g3,recent"]);
+  });
+
+  it("has no Options while there is no group to move it past", async () => {
+    api();
+    render(inShell(<p>screen</p>));
+
+    await within(conversations()).findByRole("button", { name: "Recent conversations, 2 conversations" });
+    expect(screen.queryByRole("button", { name: "Options for Recent conversations" })).toBeNull();
+    expect(groupNames()).toEqual(["Recent conversations"]);
+  });
+
+  it("pinned groups keep their slots in the order as Recent moves", async () => {
+    const requests = api({
+      groups: [{ group_id: "g1", name: "Pinned group", pinned: 0 }, { group_id: "g2", name: "Arrears" }, { group_id: "g3", name: "Works" }],
+    });
+    const user = userEvent.setup();
+    render(inShell(<p>screen</p>));
+    await within(conversations()).findByRole("button", { name: "Recent conversations, 2 conversations" });
+
+    await user.click(options());
+    await user.click(screen.getByRole("menuitem", { name: "Move up" }));
+
+    await waitFor(() => expect(groupNames()).toEqual(["Arrears", "Recent conversations", "Works"]));
+    expect(announced()).toHaveTextContent("Moved Recent conversations to position 2 of 3");
+    expect(requests).toEqual(["ORDER g1,g2,recent,g3"]);
+  });
+
+  it("is dragged onto a group to take its place; a group dragged onto it takes Recent's place", async () => {
+    const requests = api({ groups: THREE });
+    render(inShell(<p>screen</p>));
+    const recentToggle = await within(conversations()).findByRole("button", { name: "Recent conversations, 2 conversations" });
+    const arrears = screen.getByRole("button", { name: /^Arrears, / });
+
+    const end = drag(recentToggle, arrears, { drop: false });
+    expect(arrears.closest("[data-drop]")).toHaveAttribute("data-drop", "over");
+    expect(screen.getByRole("button", { name: /^Works, / }).closest("[data-drop]")).toHaveAttribute("data-drop", "available");
+    expect(recentToggle.closest("[data-drop]")).toHaveAttribute("data-drop", "none");
+    end();
+    drag(recentToggle, arrears);
+
+    await waitFor(() => expect(groupNames()).toEqual(["Recent conversations", "Arrears", "Renewals", "Works"]));
+    expect(announced()).toHaveTextContent("Moved Recent conversations to position 1 of 4");
+
+    drag(screen.getByRole("button", { name: /^Works, / }), screen.getByRole("button", { name: /^Recent conversations, / }));
+
+    await waitFor(() => expect(groupNames()).toEqual(["Works", "Recent conversations", "Arrears", "Renewals"]));
+    expect(announced()).toHaveTextContent("Moved group Works to position 1 of 4");
+    expect(requests).toEqual(["ORDER recent,g1,g2,g3", "ORDER g3,recent,g1,g2"]);
+  });
+
+  it.each([
+    { groups: [THREE[0]], recent: 1, order: ["Arrears", "Works", "Recent conversations"] }, // last: it stays last
+    { groups: [THREE[0]], recent: 0, order: ["Recent conversations", "Arrears", "Works"] },
+    // Last under Groups, a pinned group's slot after it: still last there.
+    { groups: [THREE[0], { group_id: "g9", name: "Pinned group", pinned: 0 }], recent: 1, order: ["Arrears", "Works", "Recent conversations"] },
+  ])("a new group goes last, above Recent when Recent is last under Groups ($order)", async ({ groups, recent, order }) => {
+    api({ groups, recent });
+    const user = userEvent.setup();
+    render(inShell(<p>screen</p>));
+    await within(conversations()).findByRole("button", { name: "Recent conversations, 2 conversations" });
+
+    await user.click(screen.getByRole("button", { name: "New group" }));
+    await user.keyboard("Works{Enter}");
+
+    expect(await screen.findByRole("button", { name: "Works, 0 conversations" })).toBeInTheDocument();
+    expect(groupNames()).toEqual(order);
+  });
+});

@@ -69,6 +69,7 @@ from plg.tasks import rules as task_rules
 from plg.tasks.rules import TaskDigest
 from plg.threads import (
     Group,
+    GroupList,
     GroupNotFound,
     NothingToStop,
     RunBuffer,
@@ -222,9 +223,9 @@ class PinRequest(BaseModel):
 
 
 class GroupOrderRequest(BaseModel):
-    """Every one of the officer's groups, once each, in the new order (#101)."""
+    """Every one of the officer's groups and Recent conversations, once each, in the new order (#101, #130)."""
 
-    group_ids: list[str]
+    group_ids: list[str] = Field(description='Group IDs, and "recent" at Recent conversations\' place.')
 
 
 class ResumeRequest(BaseModel):
@@ -496,13 +497,15 @@ def create_app(
             return threads.pin_group(group_id, user.staff_id, body.pinned)
 
     @app.get("/groups")
-    async def list_groups(user: User) -> list[Group]:
-        """Your own conversation groups, in your order."""
+    async def list_groups(user: User) -> GroupList:
+        """Your own conversation groups, in your order, and where Recent conversations goes among them."""
         return threads.groups(user.staff_id)
 
-    @app.put("/groups/order", responses={409: {"description": "The order doesn't name each of your groups once"}})
-    async def reorder_groups(body: GroupOrderRequest, user: User) -> list[Group]:
-        """Reorder your groups: name each of them once, in the new order."""
+    @app.put(
+        "/groups/order", responses={409: {"description": "The order doesn't name each of your groups and Recent once"}}
+    )
+    async def reorder_groups(body: GroupOrderRequest, user: User) -> GroupList:
+        """Reorder your groups and Recent conversations ("recent"): name each of them once, in the new order."""
         try:
             return threads.reorder_groups(user.staff_id, body.group_ids)
         except StaleGroupOrder:

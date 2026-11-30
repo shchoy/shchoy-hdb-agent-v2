@@ -145,6 +145,18 @@ export async function pendingApprovals(page: Page): Promise<number> {
   return count;
 }
 
+/** The signed-in officer's groups in their order, and Recent conversations' place among them (#130), from plg-api. */
+export async function listedGroups(page: Page): Promise<{ groups: { group_id: string; name: string }[]; recent: number }> {
+  let listed = { groups: [] as { group_id: string; name: string }[], recent: 0 };
+  // Retried, as in signIn: the dev server may reset a pooled connection.
+  await expect(async () => {
+    const response = await page.request.get("/api/groups");
+    expect(response.ok()).toBe(true);
+    listed = (await response.json()) as typeof listed;
+  }).toPass({ timeout: 30_000 });
+  return listed;
+}
+
 /** The Workspace heading's words for `n` approvals waiting (#129). */
 export const waitingWords = (n: number) => `${n} pending approval${n === 1 ? "" : "s"}`;
 

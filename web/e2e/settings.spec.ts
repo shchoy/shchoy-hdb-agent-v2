@@ -525,32 +525,33 @@ test.describe("folding the sidebar's sections (#128)", () => {
       if (r.url().endsWith("/api/settings") && r.method() === "PATCH") saves.push(r.postDataJSON());
     });
 
+    // Recent first: it is among the groups (#130), so folding Groups folds it away too.
     await savedAfter(page, async () => {
-      await groupsToggle(page).click();
       await recentToggle(page).focus();
       await page.keyboard.press("Enter");
+      await expect(recent(page)).toHaveCount(0);
+      await groupsToggle(page).click();
     });
 
     expect(saves).toEqual([{ folded_sections: ["groups", "recent"] }]);
     await expect(groupsToggle(page)).toHaveAttribute("aria-expanded", "false");
     await expect(conversations(page).getByRole("button", { name: "New group" })).toHaveCount(0);
-    await expect(recentToggle(page)).toHaveAttribute("aria-expanded", "false");
-    await expect(recent(page)).toHaveCount(0);
+    await expect(recentToggle(page)).toHaveCount(0);
 
     await page.reload();
     await expect(groupsToggle(page)).toHaveAttribute("aria-expanded", "false");
-    await expect(recentToggle(page)).toHaveAttribute("aria-expanded", "false");
-    // Rendered by the server in the page's first byte, so a reload never shows them unfolded first.
-    const html = await firstByte(page, "/library");
-    expect(html).toMatch(foldedInHtml("Groups"));
-    expect(html).toMatch(foldedInHtml("Recent conversations"));
+    // Rendered by the server in the page's first byte, so a reload never shows it unfolded first.
+    expect(await firstByte(page, "/library")).toMatch(foldedInHtml("Groups"));
 
-    // Another browser: folded from the first paint; Recent unfolded there is unfolded in the first one on its next load.
+    // Another browser: folded from the first paint; Groups unfolded there shows Recent still folded, from the first
+    // byte too; Recent unfolded there is unfolded in the first one on its next load.
     const elsewhere = await browser.newPage({ colorScheme: "light", viewport: { width: 1280, height: 800 } });
     try {
       await signIn(elsewhere, OFFICER);
       await expect(groupsToggle(elsewhere)).toHaveAttribute("aria-expanded", "false");
+      await savedAfter(elsewhere, () => groupsToggle(elsewhere).click());
       await expect(recentToggle(elsewhere)).toHaveAttribute("aria-expanded", "false");
+      expect(await firstByte(elsewhere, "/library")).toMatch(foldedInHtml("Recent conversations"));
       await savedAfter(elsewhere, () => recentToggle(elsewhere).click());
       await expect(recent(elsewhere)).toBeVisible();
     } finally {
@@ -558,8 +559,8 @@ test.describe("folding the sidebar's sections (#128)", () => {
     }
 
     await visit(page, "/library");
+    await expect(groupsToggle(page)).toHaveAttribute("aria-expanded", "true");
     await expect(recentToggle(page)).toHaveAttribute("aria-expanded", "true");
-    await expect(groupsToggle(page)).toHaveAttribute("aria-expanded", "false");
   });
 
   test("Workspace folds with a letter waiting: its heading counts the approvals in red, named and hinted alike; folded in another browser too (#129)", async ({

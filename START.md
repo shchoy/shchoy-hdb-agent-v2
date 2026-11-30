@@ -389,7 +389,7 @@ curl -s -X PATCH http://127.0.0.1:8000/groups/<group_id> -H 'X-PLG-User: S05' -H
 curl -s -X DELETE http://127.0.0.1:8000/groups/<group_id> -H 'X-PLG-User: S05'                # 204; its conversations go back to Recent
 ```
 
-Another officer's group is 404. Which groups are collapsed is remembered per browser (localStorage `plg_collapsed_groups`), not on the server.
+Another officer's group is 404. Which sections and groups are folded is saved with the officer's settings (`PATCH /settings` `folded_sections` / `folded_groups`, issues #128 and #129), so it follows them to any browser.
 
 ### Personal memory (issue #24)
 
@@ -503,6 +503,8 @@ npm run dev        # http://localhost:3000
 ```
 
 Open http://localhost:3000. You're sent to the sign-in page. Pick any staff persona (mock sign-in: the persona is kept in an httpOnly cookie). Then ask a question on the Ask screen. The screen is a chat: your question appears as a bubble on the right and the answer streams in below it, with a status line saying what it is doing ("Searching the library…"). The view follows the answer unless you scroll up ("Jump to latest" brings you back). Once answered, "Show steps" lists the graph nodes it passed through (route → knowledge → merge for a policy question) and, for a data answer, the SQL reasoning. Enter sends; Shift+Enter adds a new line. Under the answer, a Sources list has a chip for each `[n]` marker; open a chip to read the exact quoted span. If the run fails partway, an alert says the answer is incomplete and offers a Retry. A question with several parts (e.g. "How many vacant units are there in Bayshore Vale, and how is vacancy defined?") runs the specialists it needs in parallel (knowledge and data side by side in Show steps) and comes back as one answer with a section per part. If the router can't tell what you mean, you get a clarifying question instead of an answer; reply to it in the same conversation.
+
+The sidebar (issue #129): **New conversation** and your conversations open the Ask screen; **Approvals**, **Tasks**, **Document check**, **Library** and **Memory** sit under **Workspace**, which folds from its heading like Pinned, Groups and Recent conversations (saved for you: `PATCH /settings` with `"folded_sections": ["workspace"]`). Folded, its heading shows how many approvals wait for you as a red number (hover it for "N pending approvals"); unfolded, the number is on Approvals.
 
 The browser only talks to the Next.js BFF (`/api/...`). The BFF forwards your persona to `plg-api` as `X-PLG-User`. No API keys ever reach the browser.
 

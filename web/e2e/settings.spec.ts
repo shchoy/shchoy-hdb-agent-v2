@@ -3,15 +3,23 @@ import {
   DATA_QUESTION,
   OFFICER,
   OTHER_OFFICER,
+  REMINDER_GOLDEN_LEAF,
+  answer,
   ask,
+  askInNewConversation,
   fontOf,
+  pendingApprovals,
   resetSettings,
   saveSettings,
   savedAfter,
   signIn,
   staffId,
   visit,
+  waitingWords,
 } from "./helpers";
+
+/** HDB red in the light theme (globals.css --color-danger): counts of approvals waiting (#129). */
+const RED = "rgb(195, 20, 30)";
 
 /** The page background each theme paints (globals.css --color-bg). */
 const LIGHT = "rgb(255, 255, 255)";
@@ -244,7 +252,7 @@ test.describe("the conversation's text size and font (#124)", () => {
       family: expect.stringMatching(hanken),
     });
 
-    await page.getByRole("link", { name: "Ask", exact: true }).click();
+    await page.getByRole("button", { name: "New conversation" }).click();
     await ask(page, DATA_QUESTION);
     const conversation = page.getByRole("region", { name: "Conversation" });
     for (const text of [
@@ -552,6 +560,58 @@ test.describe("folding the sidebar's sections (#128)", () => {
     await visit(page, "/library");
     await expect(recentToggle(page)).toHaveAttribute("aria-expanded", "true");
     await expect(groupsToggle(page)).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("Workspace folds with a letter waiting: its heading counts the approvals in red, named and hinted alike; folded in another browser too (#129)", async ({
+    page,
+    browser,
+  }) => {
+    await signIn(page, OFFICER);
+    await expect(page.getByRole("link", { name: "Ask", exact: true })).toHaveCount(0);
+    await askInNewConversation(page, REMINDER_GOLDEN_LEAF);
+    await expect(answer(page)).toContainText("It waits for your approval.");
+    const waiting = await pendingApprovals(page);
+    const words = waitingWords(waiting);
+    const main = page.getByRole("navigation", { name: "Main" });
+    await expect(main.getByRole("link", { name: /^Approvals/ })).toContainText(String(waiting)); // unfolded: on Approvals
+    const workspace = main.getByRole("button", { name: /^Workspace/ });
+    await expect(workspace).toHaveAccessibleName("Workspace");
+
+    await savedAfter(page, () => workspace.click());
+
+    await expect(workspace).toHaveAttribute("aria-expanded", "false");
+    await expect(main.getByRole("link")).toHaveCount(0);
+    await expect(workspace).toHaveAccessibleName(`Workspace, ${words}`);
+    const count = workspace.getByText(String(waiting), { exact: true });
+    await expect(count).toBeVisible();
+    expect(await count.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(RED);
+    // Its words show while the pointer is on the heading (still there after the click), not once it leaves.
+    const tip = page.getByRole("tooltip", { name: words });
+    await page.getByRole("main").hover();
+    await expect(tip).toBeHidden();
+    await count.hover();
+    await expect(tip).toBeVisible();
+    await expect(tip).toHaveText(words);
+    // Escape hides them (WCAG 1.4.13) while the pointer stays on the heading; leaving and coming back shows them again.
+    await page.keyboard.press("Escape");
+    await expect(tip).toBeHidden();
+    await workspace.hover({ position: { x: 24, y: 8 } });
+    await expect(tip).toBeHidden();
+    await page.getByRole("main").hover();
+    await count.hover();
+    await expect(tip).toBeVisible();
+
+    // Another browser: folded from its first paint, the count on the heading.
+    const elsewhere = await browser.newPage({ colorScheme: "light", viewport: { width: 1280, height: 800 } });
+    try {
+      await signIn(elsewhere, OFFICER);
+      const there = elsewhere.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^Workspace/ });
+      await expect(there).toHaveAttribute("aria-expanded", "false");
+      await expect(there).toHaveAccessibleName(`Workspace, ${words}`);
+      await expect(there.getByText(String(waiting), { exact: true })).toBeVisible();
+    } finally {
+      await elsewhere.close();
+    }
   });
 });
 

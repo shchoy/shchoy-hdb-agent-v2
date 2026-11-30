@@ -388,6 +388,25 @@
   text-transform: inherit;
 }
 
+/* Workspace's heading (#129), above the screens' links: not sticky (it isn't in the scrolling conversations); the
+   whole row holds it and its count's tooltip, shown above the count on hover and keyboard focus. */
+.sections .groupHeading {
+  position: static;
+}
+
+.sections .tipped {
+  display: block;
+}
+
+/* Folded while approvals wait (#129): their red count in a circle, the height of the heading's line. */
+.groupHeading .badge {
+  flex-shrink: 0;
+  min-width: 1.25rem;
+  padding: 0 var(--space-1);
+  letter-spacing: normal;
+  line-height: 1.25rem;
+}
+
 .conversations .groupList {
   padding-left: var(--space-4);
 }

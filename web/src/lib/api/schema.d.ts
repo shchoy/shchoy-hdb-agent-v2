@@ -1636,7 +1636,7 @@ export interface components {
              * Folded Sections
              * @default []
              */
-            folded_sections: ("pinned" | "groups" | "recent")[];
+            folded_sections: ("workspace" | "pinned" | "groups" | "recent")[];
             /**
              * Folded Groups
              * @default []
@@ -1998,7 +1998,7 @@ export interface components {
             /** Sidebar Width */
             sidebar_width?: number | null;
             /** Folded Sections */
-            folded_sections?: ("pinned" | "groups" | "recent")[] | null;
+            folded_sections?: ("workspace" | "pinned" | "groups" | "recent")[] | null;
             /** Folded Groups */
             folded_groups?: string[] | null;
         };

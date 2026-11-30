@@ -4840,6 +4840,7 @@
             "items": {
               "type": "string",
               "enum": [
+                "workspace",
                 "pinned",
                 "groups",
                 "recent"
@@ -5783,6 +5784,7 @@
                 "items": {
                   "type": "string",
                   "enum": [
+                    "workspace",
                     "pinned",
                     "groups",
                     "recent"

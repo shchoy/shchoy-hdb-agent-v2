@@ -31,8 +31,17 @@ function recording(method: "get" | "patch", reply: () => Response) {
 }
 
 /** An officer's settings as plg-api holds them: the theme (#123), the conversation's text (#124), the colour scheme (#125),
- * the sidebar (#126) and its width (#127). */
-const SAVED = { theme: "dark", chat_text_size: 125, chat_font: "serif", color_scheme: "teal", sidebar: "hidden", sidebar_width: 21.25 };
+ * the sidebar (#126), its width (#127) and what is folded in it (#128). */
+const SAVED = {
+  theme: "dark",
+  chat_text_size: 125,
+  chat_font: "serif",
+  color_scheme: "teal",
+  sidebar: "hidden",
+  sidebar_width: 21.25,
+  folded_sections: ["pinned", "recent"],
+  folded_groups: ["0b9f3c4e-5d1a-4f6b-8c2d-7e9a1b3c5d7f"],
+};
 
 describe("GET /api/settings: the background check (#123)", () => {
   it("returns the officer's settings from plg-api and rewrites the httpOnly cookie copy", async () => {
@@ -76,9 +85,18 @@ describe("PATCH /api/settings: a save (#123)", () => {
     expect(JSON.parse(setCookie(response, "plg_settings")!.value)).toEqual(after);
   });
 
-  it("keeps the cookie copy to the values offered: an unknown one is copied as its default (#124, #125, #126, #127)", async () => {
+  it("keeps the cookie copy to the values offered: an unknown one is copied as its default (#124, #125, #126, #127, #128)", async () => {
     recording("patch", () =>
-      HttpResponse.json({ theme: "dark", chat_text_size: 175, chat_font: "fancy", color_scheme: "sepia", sidebar: "rail", sidebar_width: 21.3 }),
+      HttpResponse.json({
+        theme: "dark",
+        chat_text_size: 175,
+        chat_font: "fancy",
+        color_scheme: "sepia",
+        sidebar: "rail",
+        sidebar_width: 21.3,
+        folded_sections: ["archive"],
+        folded_groups: "0b9f3c4e-5d1a-4f6b-8c2d-7e9a1b3c5d7f",
+      }),
     );
 
     const response = await PATCH(request("PATCH", signedIn, { theme: "dark" }));
@@ -90,6 +108,8 @@ describe("PATCH /api/settings: a save (#123)", () => {
       color_scheme: "orange",
       sidebar: "shown",
       sidebar_width: 17,
+      folded_sections: [],
+      folded_groups: [],
     });
   });
 

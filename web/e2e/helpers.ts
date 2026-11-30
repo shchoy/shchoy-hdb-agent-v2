@@ -133,7 +133,7 @@ export function openConversation(page: Page): Locator {
     .last();
 }
 
-/** Every setting's default (#123, #124, #125, #126, #127). */
+/** Every setting's default (#123, #124, #125, #126, #127, #128). */
 const DEFAULT_SETTINGS = {
   theme: "system",
   chat_text_size: 100,
@@ -141,7 +141,17 @@ const DEFAULT_SETTINGS = {
   color_scheme: "orange",
   sidebar: "shown",
   sidebar_width: 17,
+  folded_sections: [],
+  folded_groups: [],
 } as const;
+
+/** Does `change` and waits until plg-api has saved the settings it changed (the sidebar's folds, #128, are saved
+ * together a moment later). */
+export async function savedAfter(page: Page, change: () => Promise<void>): Promise<void> {
+  const saved = page.waitForResponse((r) => r.url().endsWith("/api/settings") && r.request().method() === "PATCH");
+  await change();
+  expect((await saved).ok()).toBe(true);
+}
 
 /** Saves settings for the signed-in officer through the BFF, which also rewrites the cookie copy the next page's
  * first paint uses. */

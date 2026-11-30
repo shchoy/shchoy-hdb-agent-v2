@@ -4835,6 +4835,29 @@
             "minimum": 14.0,
             "title": "Sidebar Width",
             "default": 17.0
+          },
+          "folded_sections": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "pinned",
+                "groups",
+                "recent"
+              ]
+            },
+            "type": "array",
+            "title": "Folded Sections",
+            "default": []
+          },
+          "folded_groups": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Folded Groups",
+            "default": []
           }
         },
         "type": "object",
@@ -5753,6 +5776,41 @@
               }
             ],
             "title": "Sidebar Width"
+          },
+          "folded_sections": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "pinned",
+                    "groups",
+                    "recent"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folded Sections"
+          },
+          "folded_groups": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folded Groups"
           }
         },
         "additionalProperties": false,

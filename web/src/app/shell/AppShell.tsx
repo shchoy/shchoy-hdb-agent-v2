@@ -4,8 +4,9 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import type { ConversationHit, DocumentHit, Group, ThreadSummary, UserCtx } from "@/lib/events";
+import { FOLDED_GROUPS_MAX, SIDEBAR_SECTIONS, type SettingsUpdate, type SidebarSection } from "@/lib/settings";
 import { ACTIVE_THREAD, ACTIVE_TURN } from "../runClient";
-import { collapsedSnapshot, parseCollapsed, saveCollapsed, subscribeCollapsed } from "./collapsedGroups";
+import { FoldButton } from "./FoldButton";
 import {
   ApprovalsIcon,
   AskIcon,
@@ -59,6 +60,14 @@ const RECENT = "recent";
 
 type Dragged = { kind: "thread"; thread: ThreadSummary } | { kind: "group"; group: Group };
 
+const isSection = (fold: string): fold is SidebarSection => (SIDEBAR_SECTIONS as readonly string[]).includes(fold);
+
+/** The same folds, in whatever order. */
+const sameFolds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((fold) => b.includes(fold));
+
+/** The section a group is shown in. */
+const sectionOf = (group: Group): SidebarSection => (group.pinned != null ? "pinned" : "groups");
+
 function current(pathname: string, href: string): boolean {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -75,9 +84,11 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
   const pathname = usePathname() ?? "/";
   const router = useRouter();
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
+  /** The conversations have been listed once: until then Recent shows no count (not a 0 that isn't so). */
+  const [threadsListed, setThreadsListed] = useState(false);
   const [groups, setGroups] = useState<Group[]>([]);
-  const savedCollapsed = useSyncExternalStore(subscribeCollapsed, collapsedSnapshot, () => "[]");
-  const collapsed = useMemo(() => parseCollapsed(savedCollapsed), [savedCollapsed]);
+  /** The groups have been listed once: from then on, folds of groups not listed are dropped when the folds are saved. */
+  const [groupsListed, setGroupsListed] = useState(false);
   /** A conversation just moved: its Options button in the new place takes focus once, then this clears. */
   const [moving, setMoving] = useState<string | null>(null);
   /** Likewise for a group just pinned or unpinned (#102). */
@@ -99,14 +110,20 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
   const [over, setOver] = useState<string | null>(null);
   /** A refused drop, shown until the next drag. */
   const [dropError, setDropError] = useState<string | null>(null);
-  const conversationsHeading = useRef<HTMLHeadingElement>(null);
-  const groupsHeading = useRef<HTMLHeadingElement>(null);
+  const conversationsHeading = useRef<HTMLButtonElement>(null);
+  const groupsHeading = useRef<HTMLButtonElement>(null);
   const control = useRef<ConversationControl | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLDivElement>(null);
   const { settings, save } = useSettings();
   /** Hidden on a desktop (#126): rendered from the settings' cookie copy, so the first paint is right. */
   const sidebarHidden = settings.sidebar === "hidden";
+  /** What is folded in the sidebar (#128), saved with the officer's settings: sections by name, groups by ID (UUIDs,
+   * never a section's name). From the cookie copy, so the first paint is right. */
+  const folded = useMemo(
+    () => new Set<string>([...settings.folded_sections, ...settings.folded_groups]),
+    [settings.folded_sections, settings.folded_groups],
+  );
   /** The sidebar's width while its edge is dragged (#127), before it is saved; null otherwise. */
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const width = dragWidth ?? settings.sidebar_width;
@@ -119,10 +136,18 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
 
   const refresh = useCallback(() => {
     void fetch("/api/threads")
-      .then(async (r) => r.ok && setThreads((await r.json()) as ThreadSummary[]))
+      .then(async (r) => {
+        if (!r.ok) return;
+        setThreads((await r.json()) as ThreadSummary[]);
+        setThreadsListed(true);
+      })
       .catch(() => {});
     void fetch("/api/groups")
-      .then(async (r) => r.ok && setGroups((await r.json()) as Group[]))
+      .then(async (r) => {
+        if (!r.ok) return;
+        setGroups((await r.json()) as Group[]);
+        setGroupsListed(true);
+      })
       .catch(() => {});
     void fetch("/api/approvals")
       .then(async (r) => setPending(r.ok ? ((await r.json()) as unknown[]).length : 0))
@@ -146,18 +171,42 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
   // Reload on every screen change: a decision elsewhere (or another tab) may have changed the count.
   useEffect(refresh, [refresh, pathname]);
 
-  /** Expanded from now on in this browser (a moved-into or deleted group). */
-  function expand(groupId: string) {
-    if (!collapsed.has(groupId)) return;
-    const next = new Set(collapsed);
-    next.delete(groupId);
-    saveCollapsed(next);
+  /**
+   * Saves what is folded (#128) for the officer, applied at once. Only the folds of groups listed here are kept (a
+   * group deleted in another browser drops out), the newest ones when there are more than plg-api keeps.
+   */
+  function saveFolds(next: Set<string>) {
+    const sections = SIDEBAR_SECTIONS.filter((section) => next.has(section));
+    const groupIds = [...next]
+      .filter((fold) => !isSection(fold) && (!groupsListed || known.has(fold)))
+      .slice(-FOLDED_GROUPS_MAX);
+    const changes: SettingsUpdate = {};
+    if (!sameFolds(sections, settings.folded_sections)) changes.folded_sections = sections;
+    if (!sameFolds(groupIds, settings.folded_groups)) changes.folded_groups = groupIds;
+    if (Object.keys(changes).length > 0) void save(changes, { together: true }); // quick folds: one save
   }
 
-  function toggle(groupId: string) {
-    const next = new Set(collapsed);
-    if (!next.delete(groupId)) next.add(groupId);
-    saveCollapsed(next);
+  /** Folds or unfolds a section or group. */
+  function toggle(fold: string) {
+    const next = new Set(folded);
+    if (!next.delete(fold)) next.add(fold);
+    saveFolds(next);
+  }
+
+  /** Unfolds these sections and groups (one save), e.g. so a conversation just moved is shown and keeps focus. */
+  function unfold(...folds: string[]) {
+    if (!folds.some((fold) => folded.has(fold))) return;
+    const next = new Set(folded);
+    folds.forEach((fold) => next.delete(fold));
+    saveFolds(next);
+  }
+
+  /** The folds that hide where `thread` is shown: Pinned; else its group and the section holding that group; else Recent. */
+  function foldsOver(thread: Pick<ThreadSummary, "pinned" | "group_id">): string[] {
+    if (thread.pinned != null) return ["pinned"];
+    const group = groups.find((g) => g.group_id === thread.group_id);
+    if (!group) return ["recent"];
+    return [group.group_id, sectionOf(group)];
   }
 
   const returnFocus = useRef(false);
@@ -298,8 +347,7 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
     }
     searchOpener.current = null;
     const thread = threads.find((t) => t.thread_id === hit.thread_id);
-    const group = thread ? groupOf(thread) : null;
-    if (group && thread?.pinned == null) expand(group);
+    if (thread) unfold(...foldsOver(thread));
     setRevealing(hit.thread_id);
     pick(hit.thread_id, hit.message_index);
   }
@@ -328,7 +376,7 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
     if (!row) return;
     row.scrollIntoView?.({ block: "nearest" });
     setRevealing(null);
-  }, [revealing, threads, collapsed]);
+  }, [revealing, threads, folded]);
 
   function startNew() {
     closeDrawer(false);
@@ -358,20 +406,23 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
     // A pinned one stays in Pinned: the move is where unpinning will put it back.
     const stays = thread.pinned != null ? ". It stays pinned." : "";
     setAnnouncement(`Moved ${thread.title} to ${destination?.name ?? "Recent"}${stays}`);
-    if (groupId) expand(groupId); // so the moved conversation is shown (and keeps focus, when moved by its menu)
-    if (focus) setMoving(thread.thread_id);
+    if (focus) {
+      unfold(...foldsOver({ ...thread, group_id: groupId })); // so the moved conversation is shown and keeps focus
+      setMoving(thread.thread_id);
+    } // dropped (#128): a folded group or Recent stays folded, its count going up
     setDropError(null); // an earlier refused drop is no longer news
   }
 
   function pinned(thread: ThreadSummary, place: number | null) {
     setThreads((all) => all.map((t) => (t.thread_id === thread.thread_id ? { ...t, pinned: place } : t)));
-    if (place == null && thread.group_id) expand(thread.group_id); // back in its group: shown, so it keeps focus
+    unfold(...foldsOver({ ...thread, pinned: place })); // shown in its new place, so it keeps focus
     setAnnouncement(`${place == null ? "Unpinned" : "Pinned"} ${thread.title}`);
     setMoving(thread.thread_id);
   }
 
   function pinnedGroup(group: Group, place: number | null) {
     setGroups((all) => all.map((g) => (g.group_id === group.group_id ? { ...g, pinned: place } : g)));
+    unfold(sectionOf({ ...group, pinned: place })); // shown in its new place, so its Options keeps focus
     setAnnouncement(`${place == null ? "Unpinned" : "Pinned"} group ${group.name}`);
     setMovingGroup(group.group_id);
   }
@@ -476,7 +527,7 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
   function deletedGroup(group: Group) {
     setGroups((all) => all.filter((g) => g.group_id !== group.group_id));
     setThreads((all) => all.map((t) => (t.group_id === group.group_id ? { ...t, group_id: null } : t)));
-    expand(group.group_id); // forget it
+    unfold(group.group_id); // dropped from the saved folds
     setAnnouncement(`Deleted group ${group.name}. Its conversations are back in Recent.`);
     groupsHeading.current?.focus();
     refresh();
@@ -499,6 +550,9 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
   const unpinned = threads.filter((t) => t.pinned == null);
   const ungrouped = unpinned.filter((t) => groupOf(t) === null);
   const unpinnedGroups = groups.filter((g) => g.pinned == null);
+  const pinnedOpen = !folded.has("pinned");
+  const groupsOpen = !folded.has("groups");
+  const recentOpen = !folded.has("recent");
   /** Pinned conversations and groups together, in pin order. */
   const pins = [
     ...threads.filter((t) => t.pinned != null).map((t) => ({ place: t.pinned!, thread: t })),
@@ -532,7 +586,7 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
         key={g.group_id}
         group={g}
         count={members.length}
-        expanded={!collapsed.has(g.group_id)}
+        expanded={!folded.has(g.group_id)}
         onToggle={() => toggle(g.group_id)}
         onRenamed={(name) => renamedGroup(g.group_id, name)}
         onDeleted={() => deletedGroup(g)}
@@ -671,40 +725,63 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
             </p>
             {pins.length > 0 && (
               <div className={styles.pinned}>
-                <h2 id="pinned-conversations" className={styles.groupHeading}>
-                  Pinned
+                <h2 className={styles.groupHeading}>
+                  <FoldButton name="Pinned" expanded={pinnedOpen} controls="pinned-conversations" onToggle={() => toggle("pinned")} />
                 </h2>
-                <ul aria-labelledby="pinned-conversations" className={styles.groups}>
-                  {pins.map((pin) => ("thread" in pin ? conversationItem(pin.thread) : groupSection(pin.group)))}
-                </ul>
+                {pinnedOpen && (
+                  <ul id="pinned-conversations" aria-label="Pinned" className={styles.groups}>
+                    {pins.map((pin) => ("thread" in pin ? conversationItem(pin.thread) : groupSection(pin.group)))}
+                  </ul>
+                )}
               </div>
             )}
-            <h2 ref={groupsHeading} id="conversation-groups" tabIndex={-1} className={styles.groupHeading}>
-              Groups
+            <h2 className={styles.groupHeading}>
+              <FoldButton
+                ref={groupsHeading}
+                name="Groups"
+                expanded={groupsOpen}
+                controls="conversation-groups"
+                onToggle={() => toggle("groups")}
+              />
             </h2>
-            {unpinnedGroups.length > 0 && (
-              <ul aria-labelledby="conversation-groups" className={styles.groups}>
-                {unpinnedGroups.map((g, index) => groupSection(g, index))}
-              </ul>
+            {groupsOpen && (
+              <div id="conversation-groups">
+                {unpinnedGroups.length > 0 && (
+                  <ul aria-label="Groups" className={styles.groups}>
+                    {unpinnedGroups.map((g, index) => groupSection(g, index))}
+                  </ul>
+                )}
+                <NewGroup onCreated={created} />
+              </div>
             )}
-            <NewGroup onCreated={created} />
             {dropError && (
               <p role="alert" className={styles.rowError}>
                 {dropError}
               </p>
             )}
             <div className={styles.recent} {...dropZone(RECENT)}>
-              <h2 ref={conversationsHeading} id="recent-conversations" tabIndex={-1} className={styles.groupHeading}>
-                Recent conversations
+              <h2 className={styles.groupHeading}>
+                <FoldButton
+                  ref={conversationsHeading}
+                  name="Recent conversations"
+                  count={threadsListed ? ungrouped.length : undefined}
+                  expanded={recentOpen}
+                  controls="recent-conversations"
+                  onToggle={() => toggle("recent")}
+                />
               </h2>
-              {threads.length === 0 ? (
-                <p className={styles.empty}>No conversations yet.</p>
-              ) : ungrouped.length === 0 ? (
-                <p className={styles.empty}>
-                  {pins.some((p) => "thread" in p) ? "Every conversation is pinned or in a group." : "Every conversation is in a group."}
-                </p>
-              ) : (
-                <ul aria-labelledby="recent-conversations">{ungrouped.map(conversationItem)}</ul>
+              {recentOpen && (
+                <div id="recent-conversations">
+                  {threads.length === 0 ? (
+                    <p className={styles.empty}>No conversations yet.</p>
+                  ) : ungrouped.length === 0 ? (
+                    <p className={styles.empty}>
+                      {pins.some((p) => "thread" in p) ? "Every conversation is pinned or in a group." : "Every conversation is in a group."}
+                    </p>
+                  ) : (
+                    <ul aria-label="Recent conversations">{ungrouped.map(conversationItem)}</ul>
+                  )}
+                </div>
               )}
             </div>
           </nav>

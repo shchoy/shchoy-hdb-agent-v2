@@ -151,7 +151,10 @@
   color: var(--color-text-muted);
 }
 
+/* In the sidebar a section's heading holds the button that folds it (#128), its chevron lined up with the groups'. */
 .sidebar .groupHeading {
+  margin-bottom: var(--space-1);
+  padding: 0;
   font-size: var(--text-sidebar);
 }
 
@@ -346,6 +349,11 @@
   transition: transform 0.15s ease;
 }
 
+/* Inside the ring, which the scrolling list would clip at its edges. */
+.toggle:focus-visible {
+  outline-offset: -3px;
+}
+
 .toggle[aria-expanded="true"] svg {
   transform: rotate(90deg);
 }
@@ -368,6 +376,16 @@
   flex-shrink: 0;
   color: var(--color-text-muted);
   font-weight: var(--weight-regular);
+}
+
+/* Pinned, Groups and Recent conversations' fold buttons (#128): their heading's small capitals on its own background,
+   tinted on hover like a group's. */
+.groupHeading .toggle {
+  background: transparent;
+  color: var(--color-text-muted);
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
 }
 
 .conversations .groupList {

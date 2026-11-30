@@ -1632,6 +1632,16 @@ export interface components {
              * @default 17
              */
             sidebar_width: number;
+            /**
+             * Folded Sections
+             * @default []
+             */
+            folded_sections: ("pinned" | "groups" | "recent")[];
+            /**
+             * Folded Groups
+             * @default []
+             */
+            folded_groups: string[];
         };
         /** OutboxItem */
         OutboxItem: {
@@ -1987,6 +1997,10 @@ export interface components {
             sidebar?: ("shown" | "hidden") | null;
             /** Sidebar Width */
             sidebar_width?: number | null;
+            /** Folded Sections */
+            folded_sections?: ("pinned" | "groups" | "recent")[] | null;
+            /** Folded Groups */
+            folded_groups?: string[] | null;
         };
         /**
          * Side

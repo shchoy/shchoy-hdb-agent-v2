@@ -371,6 +371,33 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(drawer.getByRole("list", { name, exact: true })).toHaveCount(0);
     });
 
+    test("Recent conversations among the groups with its menu open, also in the drawer (#130)", async ({ page }) => {
+      await signIn(page, OFFICER);
+      const name = `Axe recent ${colorScheme} ${Date.now()}`;
+      const created = await page.request.post("/api/groups", { data: { name } });
+      expect(created.ok()).toBe(true);
+      const { group_id } = (await created.json()) as { group_id: string };
+      try {
+        await visit(page, "/library");
+        const conversations = page.getByRole("navigation", { name: "Conversations" });
+        await conversations.getByRole("button", { name: "Options for Recent conversations" }).click();
+        await expect(page.getByRole("menu", { name: "Recent conversations" }).getByRole("menuitem", { name: "Move up" })).toBeFocused();
+        expect(await seriousViolations(page)).toEqual([]);
+        await page.keyboard.press("Escape");
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.getByRole("button", { name: "Menu", exact: true }).click();
+        const drawer = page.getByRole("dialog", { name: "Menu" });
+        await drawer.getByRole("button", { name: "Options for Recent conversations" }).click();
+        await expect(drawer.getByRole("menu", { name: "Recent conversations" })).toBeVisible();
+        expect(await seriousViolations(page)).toEqual([]);
+        await page.keyboard.press("Escape");
+        await expect(drawer.getByRole("button", { name: "Options for Recent conversations" })).toBeFocused();
+      } finally {
+        await page.request.delete(`/api/groups/${group_id}`); // leave the shared server as found
+      }
+    });
+
     test("the Pinned section with a pinned conversation and group, also in the drawer (#102)", async ({ page }) => {
       await signIn(page, OFFICER);
       await askInNewConversation(page, QUESTION);
@@ -450,18 +477,23 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect(created.ok()).toBe(true);
       const { group_id } = (await created.json()) as { group_id: string };
       try {
-        // A pinned group (so Pinned shows), itself folded, with Groups and Recent conversations folded.
+        // A pinned group (so Pinned shows), itself folded, with Recent conversations folded among the groups (#130).
         expect((await page.request.put(`/api/groups/${group_id}/pin`, { data: { pinned: true } })).ok()).toBe(true);
-        await saveSettings(page, { folded_sections: ["groups", "recent"], folded_groups: [group_id] });
+        await saveSettings(page, { folded_sections: ["recent"], folded_groups: [group_id] });
         await visit(page, "/library");
         const conversations = page.getByRole("navigation", { name: "Conversations" });
         await expect(conversations.getByRole("button", { name: `${name}, 0 conversations` })).toHaveAttribute("aria-expanded", "false");
-        await expect(conversations.getByRole("button", { name: "Groups", exact: true })).toHaveAttribute("aria-expanded", "false");
         await conversations.getByRole("button", { name: /^Recent conversations, / }).focus();
         await expect(conversations.getByRole("button", { name: /^Recent conversations, / })).toHaveAttribute("aria-expanded", "false");
         expect(await seriousViolations(page)).toEqual([]);
 
-        // Pinned folded too: only the three headings.
+        // Groups folded, Recent with it.
+        await savedAfter(page, () => conversations.getByRole("button", { name: "Groups", exact: true }).click());
+        await expect(conversations.getByRole("button", { name: "Groups", exact: true })).toHaveAttribute("aria-expanded", "false");
+        await expect(conversations.getByRole("button", { name: /^Recent conversations, / })).toHaveCount(0);
+        expect(await seriousViolations(page)).toEqual([]);
+
+        // Pinned folded too: only the headings.
         await savedAfter(page, () => conversations.getByRole("button", { name: "Pinned", exact: true }).click());
         await expect(conversations.getByRole("list", { name: "Pinned" })).toHaveCount(0);
         expect(await seriousViolations(page)).toEqual([]);

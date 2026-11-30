@@ -34,12 +34,13 @@ function recording(method: "get" | "post" | "patch" | "delete" | "put", path: st
 }
 
 describe("/api/groups", () => {
-  it("lists the signed-in officer's groups", async () => {
-    const seen = recording("get", "/groups", () => HttpResponse.json([{ group_id: "g1", name: "Arrears" }]));
+  it("lists the signed-in officer's groups and Recent's place among them", async () => {
+    const listed = { groups: [{ group_id: "g1", name: "Arrears", pinned: null }], recent: 0 };
+    const seen = recording("get", "/groups", () => HttpResponse.json(listed));
 
     const response = await GET(request("/api/groups", "GET", signedIn));
 
-    expect(await response.json()).toEqual([{ group_id: "g1", name: "Arrears" }]);
+    expect(await response.json()).toEqual(listed);
     expect(seen.map((s) => s.user)).toEqual(["S05"]);
   });
 
@@ -95,14 +96,14 @@ describe("/api/groups/{id}", () => {
 });
 
 describe("PUT /api/groups/order", () => {
-  it("passes the new order on and relays the reordered groups", async () => {
-    const reordered = [{ group_id: "g2", name: "Renewals" }, { group_id: "g1", name: "Arrears" }];
+  it("passes the new order (Recent conversations too, #130) on and relays the reordered groups", async () => {
+    const reordered = { groups: [{ group_id: "g2", name: "Renewals", pinned: null }, { group_id: "g1", name: "Arrears", pinned: null }], recent: 1 };
     const seen = recording("put", "/groups/order", () => HttpResponse.json(reordered));
 
-    const response = await REORDER(request("/api/groups/order", "PUT", signedIn, { group_ids: ["g2", "g1"] }));
+    const response = await REORDER(request("/api/groups/order", "PUT", signedIn, { group_ids: ["g2", "recent", "g1"] }));
 
     expect(await response.json()).toEqual(reordered);
-    expect(seen).toEqual([{ user: "S05", body: { group_ids: ["g2", "g1"] } }]);
+    expect(seen).toEqual([{ user: "S05", body: { group_ids: ["g2", "recent", "g1"] } }]);
   });
 
   it("is 401 when not signed in, 422 without a list of IDs, and passes on plg-api's 409", async () => {

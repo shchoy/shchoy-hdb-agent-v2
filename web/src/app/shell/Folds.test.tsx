@@ -39,7 +39,7 @@ function api({ threads = THREADS, groups = [ARREARS] as Group[] } = {}) {
   server.use(
     http.get("/api/threads", () => HttpResponse.json(threads)),
     http.get("/api/approvals", () => HttpResponse.json([])),
-    http.get("/api/groups", () => HttpResponse.json(groups)),
+    http.get("/api/groups", () => HttpResponse.json({ groups, recent: groups.length })),
   );
   return settingsSaves();
 }
@@ -58,7 +58,7 @@ describe("Folding the sidebar's sections (#128)", () => {
     const user = userEvent.setup();
     render(inShell(<p>screen</p>));
     const toggle = await within(conversations()).findByRole("button", { name: "Recent conversations, 2 conversations" });
-    expect(screen.getByRole("heading", { level: 2, name: "Recent conversations, 2 conversations" })).toContainElement(toggle);
+    expect(screen.getByRole("heading", { level: 3, name: "Recent conversations, 2 conversations" })).toContainElement(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(within(toggle).getByText("2")).toBeVisible();
     expect(screen.getByRole("list", { name: "Recent conversations" })).toBeInTheDocument();
@@ -104,8 +104,8 @@ describe("Folding the sidebar's sections (#128)", () => {
 
     await user.click(await within(conversations()).findByRole("button", { name: "Renewals, 0 conversations" }));
     await user.click(screen.getByRole("button", { name: "Arrears, 1 conversation" }));
-    await user.click(screen.getByRole("button", { name: "Groups" }));
     await user.click(screen.getByRole("button", { name: "Recent conversations, 2 conversations" }));
+    await user.click(screen.getByRole("button", { name: "Groups" })); // last: Recent is among the groups (#130)
 
     await waitFor(() => expect(saves).toHaveLength(1), { timeout: 3000 });
     expect(saves).toEqual([{ folded_sections: ["groups", "recent"], folded_groups: ["g2", "g1"] }]);
@@ -132,7 +132,7 @@ describe("Folding the sidebar's sections (#128)", () => {
     answer();
   });
 
-  it("folding Groups hides its groups and New group; Pinned folds its pinned conversations and groups", async () => {
+  it("folding Groups hides its groups, Recent conversations among them (#130), and New group; Pinned folds its pinned conversations and groups", async () => {
     api({
       threads: [thread("t4", "Pinned question", { pinned: 0 }), ...THREADS],
       groups: [{ ...RENEWALS, pinned: 1 }, ARREARS],
@@ -149,6 +149,7 @@ describe("Folding the sidebar's sections (#128)", () => {
     expect(screen.queryByRole("list", { name: "Groups" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Arrears,/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "New group" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Recent conversations/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Pinned question" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Renewals, 0 conversations" })).toBeInTheDocument(); // a pinned group
 

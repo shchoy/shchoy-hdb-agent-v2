@@ -1,7 +1,8 @@
 """Conversation groups (#100): flat, private groups an officer creates (POST /groups), renames and deletes, and moves
 their conversations into (PUT /threads/{id}/group). A conversation is in at most one group; deleting a group returns
 its conversations to Recent (group_id null) and never deletes them. Another officer's groups are 404. Groups keep the
-order the officer gives them (PUT /groups/order, #101)."""
+order the officer gives them (PUT /groups/order, #101), and Recent conversations has a place among them (#130: "recent"
+in the order; GET /groups says how many groups come before it)."""
 
 from __future__ import annotations
 
@@ -23,7 +24,14 @@ def create(api: Api, name: str, headers: dict[str, str] = USER) -> dict[str, Any
 
 
 def groups(api: Api, headers: dict[str, str] = USER) -> list[str]:
-    return [g["name"] for g in api.client.get("/groups", headers=headers).json()]
+    return [g["name"] for g in api.client.get("/groups", headers=headers).json()["groups"]]
+
+
+def order(api: Api, headers: dict[str, str] = USER) -> list[str]:
+    """The officer's groups by name with "Recent" at Recent conversations' place (#130)."""
+    listed = api.client.get("/groups", headers=headers).json()
+    names = [g["name"] for g in listed["groups"]]
+    return [*names[: listed["recent"]], "Recent", *names[listed["recent"] :]]
 
 
 def move(api: Api, thread_id: str, group_id: str | None, headers: dict[str, str] = USER) -> int:
@@ -172,10 +180,10 @@ def test_groups_are_reordered_and_a_new_group_goes_last(
     first = make_api(threads_db=db)
     arrears, renewals, works = create(first, "Arrears"), create(first, "Renewals"), create(first, "Works")
 
-    response = reorder(first, [works["group_id"], arrears["group_id"], renewals["group_id"]])
+    response = reorder(first, [works["group_id"], arrears["group_id"], renewals["group_id"], "recent"])
 
     assert response.status_code == 200
-    assert [g["name"] for g in response.json()] == ["Works", "Arrears", "Renewals"]
+    assert [g["name"] for g in response.json()["groups"]] == ["Works", "Arrears", "Renewals"]
     create(first, "Licences")
     assert groups(first) == ["Works", "Arrears", "Renewals", "Licences"]
     first.client.__exit__(None, None, None)
@@ -183,17 +191,20 @@ def test_groups_are_reordered_and_a_new_group_goes_last(
     assert groups(make_api(threads_db=db)) == ["Works", "Arrears", "Renewals", "Licences"]
 
 
-def test_an_order_must_name_exactly_your_groups(api: Api) -> None:
-    """A stale order (a group created or deleted in another browser), a duplicate or someone else's group: 409, unchanged."""
+def test_an_order_must_name_exactly_your_groups_and_recent(api: Api) -> None:
+    """A stale order (a group created or deleted in another browser), a duplicate, someone else's group, or Recent
+    conversations left out or named twice (#130): 409, unchanged."""
     arrears, renewals = create(api, "Arrears"), create(api, "Renewals")
     theirs = create(api, "Theirs", OTHER)
 
-    assert reorder(api, [renewals["group_id"]]).status_code == 409
-    assert reorder(api, [renewals["group_id"], renewals["group_id"]]).status_code == 409
-    assert reorder(api, [renewals["group_id"], theirs["group_id"]]).status_code == 409
-    assert reorder(api, [renewals["group_id"], arrears["group_id"], "no-such-group"]).status_code == 409
-    assert groups(api) == ["Arrears", "Renewals"]
-    assert groups(api, OTHER) == ["Theirs"]
+    assert reorder(api, [renewals["group_id"], "recent"]).status_code == 409
+    assert reorder(api, [renewals["group_id"], renewals["group_id"], "recent"]).status_code == 409
+    assert reorder(api, [renewals["group_id"], theirs["group_id"], "recent"]).status_code == 409
+    assert reorder(api, [renewals["group_id"], arrears["group_id"], "no-such-group", "recent"]).status_code == 409
+    assert reorder(api, [renewals["group_id"], arrears["group_id"]]).status_code == 409
+    assert reorder(api, ["recent", renewals["group_id"], arrears["group_id"], "recent"]).status_code == 409
+    assert order(api) == ["Arrears", "Renewals", "Recent"]
+    assert order(api, OTHER) == ["Theirs", "Recent"]
 
 
 def test_a_threads_db_from_before_group_order_keeps_creation_order(make_api: Callable[..., Api], tmp_path: Path) -> None:
@@ -210,3 +221,99 @@ def test_a_threads_db_from_before_group_order_keeps_creation_order(make_api: Cal
     assert groups(api) == ["First", "Second"]
     create(api, "Third")
     assert groups(api) == ["First", "Second", "Third"]
+
+
+# ---------------------------------------------------------------- Recent conversations' place (#130)
+
+
+def test_recent_is_last_by_default_and_a_new_group_goes_above_it(api: Api) -> None:
+    assert api.client.get("/groups", headers=USER).json() == {"groups": [], "recent": 0}
+    create(api, "Arrears")
+    create(api, "Renewals")
+
+    assert order(api) == ["Arrears", "Renewals", "Recent"]
+
+
+def test_recent_is_placed_among_the_groups_and_keeps_its_place_across_a_restart(
+    make_api: Callable[..., Api], tmp_path: Path
+) -> None:
+    db = tmp_path / "recent.sqlite"
+    first = make_api(threads_db=db)
+    arrears, renewals = create(first, "Arrears"), create(first, "Renewals")
+    create(first, "Theirs", OTHER)
+
+    response = reorder(first, [renewals["group_id"], "recent", arrears["group_id"]])
+
+    assert response.status_code == 200
+    assert response.json() == {"groups": [renewals, arrears], "recent": 1}
+    create(first, "Works")  # last: after Recent, which isn't last
+    assert order(first) == ["Renewals", "Recent", "Arrears", "Works"]
+    assert order(first, OTHER) == ["Theirs", "Recent"]
+    first.client.__exit__(None, None, None)
+
+    assert order(make_api(threads_db=db)) == ["Renewals", "Recent", "Arrears", "Works"]
+
+
+def test_recent_first_takes_new_groups_below_and_last_again_stays_last(api: Api) -> None:
+    arrears, renewals = create(api, "Arrears"), create(api, "Renewals")
+
+    assert reorder(api, ["recent", arrears["group_id"], renewals["group_id"]]).status_code == 200
+    works = create(api, "Works")
+    assert order(api) == ["Recent", "Arrears", "Renewals", "Works"]
+
+    assert reorder(api, [arrears["group_id"], renewals["group_id"], works["group_id"], "recent"]).status_code == 200
+    create(api, "Licences")
+    assert order(api) == ["Arrears", "Renewals", "Works", "Licences", "Recent"]
+
+
+def test_recent_keeps_its_place_as_groups_around_it_are_deleted(api: Api) -> None:
+    arrears, renewals, works = create(api, "Arrears"), create(api, "Renewals"), create(api, "Works")
+    reorder(api, [arrears["group_id"], "recent", renewals["group_id"], works["group_id"]])
+
+    api.client.delete(f"/groups/{arrears['group_id']}", headers=USER)
+    assert order(api) == ["Recent", "Renewals", "Works"]
+
+    api.client.delete(f"/groups/{renewals['group_id']}", headers=USER)
+    api.client.delete(f"/groups/{works['group_id']}", headers=USER)
+    create(api, "Licences")  # Recent was left last: it stays last
+    assert order(api) == ["Licences", "Recent"]
+
+
+def test_recent_is_no_group_to_rename_delete_pin_or_move_into(api: Api, llm: ScriptedLLMClient) -> None:
+    thread_id = ask(api, llm)
+
+    assert api.client.patch("/groups/recent", json={"name": "Mine"}, headers=USER).status_code == 404
+    assert api.client.delete("/groups/recent", headers=USER).status_code == 404
+    assert api.client.put("/groups/recent/pin", json={"pinned": True}, headers=USER).status_code == 404
+    assert move(api, thread_id, "recent") == 404
+    assert order(api) == ["Recent"]
+
+
+def test_a_threads_db_from_before_recent_had_a_place_puts_it_last(make_api: Callable[..., Api], tmp_path: Path) -> None:
+    db = tmp_path / "pre130.sqlite"
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute(
+            "CREATE TABLE plg_groups (group_id TEXT PRIMARY KEY, staff_id TEXT NOT NULL, name TEXT NOT NULL, "
+            "created_at TEXT NOT NULL, position INTEGER, pinned INTEGER)"
+        )
+        conn.execute("INSERT INTO plg_groups VALUES ('g1', 'S05', 'Second', '2026-11-01T00:00:00+00:00', 1, NULL)")
+        conn.execute("INSERT INTO plg_groups VALUES ('g2', 'S05', 'First', '2026-11-02T00:00:00+00:00', 0, 0)")
+
+    api = make_api(threads_db=db)
+
+    assert order(api) == ["First", "Second", "Recent"]
+    assert reorder(api, ["g2", "recent", "g1"]).status_code == 200
+    assert order(api) == ["First", "Recent", "Second"]
+
+
+def test_recent_last_under_groups_stays_last_with_a_pinned_group_after_it(api: Api) -> None:
+    """A pinned group keeps its slot in the order (after Recent here), which Groups doesn't show: Recent looks last
+    there, so a new group goes above Recent, and the pinned group's slot stays after it."""
+    arrears, pinned = create(api, "Arrears"), create(api, "Pinned")
+    reorder(api, [arrears["group_id"], "recent", pinned["group_id"]])
+    assert api.client.put(f"/groups/{pinned['group_id']}/pin", json={"pinned": True}, headers=USER).status_code == 200
+    assert order(api) == ["Arrears", "Recent", "Pinned"]
+
+    create(api, "Works")
+
+    assert order(api) == ["Arrears", "Works", "Recent", "Pinned"]

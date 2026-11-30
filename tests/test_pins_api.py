@@ -30,7 +30,7 @@ def pinned(api: Api, headers: dict[str, str] = USER) -> list[str]:
     items: list[tuple[int, str]] = [
         (t["pinned"], t["thread_id"]) for t in api.client.get("/threads", headers=headers).json() if t["pinned"] is not None
     ]
-    items += [(g["pinned"], g["name"]) for g in api.client.get("/groups", headers=headers).json() if g["pinned"] is not None]
+    items += [(g["pinned"], g["name"]) for g in api.client.get("/groups", headers=headers).json()["groups"] if g["pinned"] is not None]
     return [name for _, name in sorted(items)]
 
 

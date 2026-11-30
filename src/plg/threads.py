@@ -55,6 +55,19 @@ class Group(BaseModel):
     """Its place in the officer's Pinned section (#102, shared with conversations); None: not pinned."""
 
 
+RECENT = "recent"
+"""Recent conversations in an officer's group order (#130): a fixed group, placed among theirs (group IDs are UUIDs)."""
+
+
+class GroupList(BaseModel):
+    """An officer's groups and where Recent conversations goes among them (#130)."""
+
+    groups: list[Group]
+    """In the officer's order (#101), pinned ones too: they keep their slot, which is theirs again once unpinned."""
+    recent: int
+    """Recent conversations' place: how many of `groups` come before it (0: first; all of them, the default: last)."""
+
+
 class GroupNotFound(Exception):
     """No such group, or someone else's."""
 
@@ -64,7 +77,8 @@ class ThreadNotFound(Exception):
 
 
 class StaleGroupOrder(Exception):
-    """An order that doesn't name each of the officer's groups exactly once (e.g. one created in another browser)."""
+    """An order that doesn't name each of the officer's groups and Recent conversations exactly once (e.g. a group
+    created in another browser)."""
 
 
 class ThreadStore:
@@ -91,6 +105,9 @@ class ThreadStore:
                 db.execute("ALTER TABLE plg_groups ADD COLUMN position INTEGER")
             if "pinned" not in {row[1] for row in db.execute("PRAGMA table_info(plg_groups)")}:  # before #102
                 db.execute("ALTER TABLE plg_groups ADD COLUMN pinned INTEGER")
+            db.execute(  # #130: Recent conversations' place, numbered like the groups' positions; no row: last
+                "CREATE TABLE IF NOT EXISTS plg_recent (staff_id TEXT PRIMARY KEY, position INTEGER NOT NULL)"
+            )
             db.execute(  # #106: which conversations used which upload (attached to a question or cited)
                 "CREATE TABLE IF NOT EXISTS plg_upload_uses (upload_id TEXT NOT NULL, thread_id TEXT NOT NULL, "
                 "PRIMARY KEY (upload_id, thread_id))"
@@ -166,32 +183,57 @@ class ThreadStore:
             ).fetchone()
         return ThreadSummary(thread_id=row[0], title=row[1], updated_at=row[2], group_id=row[3], pinned=row[4])
 
-    def groups(self, staff_id: str) -> list[Group]:
-        """The officer's groups, in their order (#101; a new group goes last)."""
+    def groups(self, staff_id: str) -> GroupList:
+        """The officer's groups, in their order (#101; a new group goes last), and Recent conversations' place (#130)."""
         with self._db() as db:
-            return _groups(db, staff_id)
+            db.execute("BEGIN")  # the groups and Recent's place read as of one moment, not either side of a reorder
+            return _group_list(db, staff_id)
 
     def create_group(self, staff_id: str, name: str) -> Group:
+        """A new group goes last, but just above Recent conversations (#130) while Recent is last among the unpinned
+        groups, so it stays last under Groups; the slots of pinned groups after it stay after it."""
         group = Group(group_id=str(uuid.uuid4()), name=name)
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")  # Recent's place read and moved in the same write
+            recent = db.execute("SELECT position FROM plg_recent WHERE staff_id = ?", (staff_id,)).fetchone()
+            if recent is not None and db.execute(
+                "SELECT 1 FROM plg_groups WHERE staff_id = ? AND pinned IS NULL AND position > ?", (staff_id, recent[0])
+            ).fetchone() is None:
+                db.execute(
+                    "UPDATE plg_groups SET position = position + 1 WHERE staff_id = ? AND position >= ?", (staff_id, recent[0])
+                )
+                db.execute("UPDATE plg_recent SET position = position + 1 WHERE staff_id = ?", (staff_id,))
+                position = recent[0]
+            else:  # no place stored: Recent is last of all, and stays so
+                position = db.execute(
+                    "SELECT COALESCE(MAX(position), -1) + 1 FROM plg_groups WHERE staff_id = ?", (staff_id,)
+                ).fetchone()[0]
             db.execute(
-                "INSERT INTO plg_groups (group_id, staff_id, name, created_at, position) VALUES (?, ?, ?, ?, "
-                "(SELECT COALESCE(MAX(position), -1) + 1 FROM plg_groups WHERE staff_id = ?))",
-                (group.group_id, staff_id, name, _now(), staff_id),
+                "INSERT INTO plg_groups (group_id, staff_id, name, created_at, position) VALUES (?, ?, ?, ?, ?)",
+                (group.group_id, staff_id, name, _now(), position),
             )
         return group
 
-    def reorder_groups(self, staff_id: str, group_ids: list[str]) -> list[Group]:
-        """Put the officer's groups in this order, which must name each of them once. Raises StaleGroupOrder."""
+    def reorder_groups(self, staff_id: str, order: list[str]) -> GroupList:
+        """Put the officer's groups and Recent conversations (RECENT, #130) in this order, which must name each of them
+        once. Raises StaleGroupOrder."""
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE")  # no group created or deleted between the check and the update
-            if sorted(group_ids) != sorted(g.group_id for g in _groups(db, staff_id)):
+            if sorted(order) != sorted([RECENT, *(g.group_id for g in _groups(db, staff_id))]):
                 raise StaleGroupOrder
             db.executemany(
                 "UPDATE plg_groups SET position = ? WHERE group_id = ? AND staff_id = ?",
-                [(i, g, staff_id) for i, g in enumerate(group_ids)],
+                [(i, g, staff_id) for i, g in enumerate(order) if g != RECENT],
             )
-            return _groups(db, staff_id)
+            if order[-1] == RECENT:  # last, as by default: a group created later goes above it
+                db.execute("DELETE FROM plg_recent WHERE staff_id = ?", (staff_id,))
+            else:
+                db.execute(
+                    "INSERT INTO plg_recent (staff_id, position) VALUES (?, ?) "
+                    "ON CONFLICT (staff_id) DO UPDATE SET position = excluded.position",
+                    (staff_id, order.index(RECENT)),
+                )
+            return _group_list(db, staff_id)
 
     def rename_group(self, group_id: str, staff_id: str, name: str) -> Group:
         """Raises GroupNotFound."""
@@ -283,6 +325,17 @@ def _groups(db: sqlite3.Connection, staff_id: str) -> list[Group]:
         "SELECT group_id, name, pinned FROM plg_groups WHERE staff_id = ? ORDER BY position, created_at, rowid", (staff_id,)
     ).fetchall()
     return [Group(group_id=r[0], name=r[1], pinned=r[2]) for r in rows]
+
+
+def _group_list(db: sqlite3.Connection, staff_id: str) -> GroupList:
+    groups = _groups(db, staff_id)
+    row = db.execute("SELECT position FROM plg_recent WHERE staff_id = ?", (staff_id,)).fetchone()
+    if row is None:
+        return GroupList(groups=groups, recent=len(groups))
+    before = db.execute(
+        "SELECT COUNT(*) FROM plg_groups WHERE staff_id = ? AND position < ?", (staff_id, row[0])
+    ).fetchone()[0]
+    return GroupList(groups=groups, recent=before)
 
 
 def _group(db: sqlite3.Connection, group_id: str) -> Group:

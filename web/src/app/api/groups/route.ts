@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 const notSignedIn = () => NextResponse.json({ detail: "Not signed in" }, { status: 401 });
 
-/** The signed-in officer's conversation groups (#100). */
+/** The signed-in officer's conversation groups (#100) and Recent conversations' place among them (#130). */
 export async function GET(request: NextRequest): Promise<Response> {
   const staffId = sessionStaffId(request);
   if (!staffId) return notSignedIn();

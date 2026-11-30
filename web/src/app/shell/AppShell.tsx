@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import type { ConversationHit, DocumentHit, Group, ThreadSummary, UserCtx } from "@/lib/events";
+import type { ConversationHit, DocumentHit, Group, GroupList, ThreadSummary, UserCtx } from "@/lib/events";
 import { FOLDED_GROUPS_MAX, SIDEBAR_SECTIONS, type SettingsUpdate, type SidebarSection } from "@/lib/settings";
 import { ACTIVE_THREAD, ACTIVE_TURN } from "../runClient";
 import { FoldButton } from "./FoldButton";
@@ -21,7 +21,7 @@ import {
 } from "./icons";
 import { ConversationItem } from "./ConversationItem";
 import { Footer } from "./Footer";
-import { GroupSection, NewGroup } from "./GroupSection";
+import { GroupSection, NewGroup, RecentSection } from "./GroupSection";
 import { DRAG_TYPE, moveThread, refusalDetail, type DragHandle, type DropZone } from "./menu";
 import { SearchDialog } from "./SearchDialog";
 import { useSettings } from "./SettingsContext";
@@ -54,10 +54,15 @@ const SIDEBAR_KEYS = "Control+B Meta+B";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
-/** The drop zone key of Recent (group IDs are UUIDs). */
+/** Recent conversations in plg-api's group order (#130) and as a drop zone's key (group IDs are UUIDs). */
 const RECENT = "recent";
 
-type Dragged = { kind: "thread"; thread: ThreadSummary } | { kind: "group"; group: Group };
+/** One of the officer's groups, or Recent conversations, in their group order (#130). */
+type Placed = Group | typeof RECENT;
+
+const idOf = (item: Placed) => (item === RECENT ? RECENT : item.group_id);
+
+type Dragged = { kind: "thread"; thread: ThreadSummary } | { kind: "group"; group: Group } | { kind: "recent" };
 
 const isSection = (fold: string): fold is SidebarSection => (SIDEBAR_SECTIONS as readonly string[]).includes(fold);
 
@@ -75,8 +80,9 @@ function current(pathname: string, href: string): boolean {
  * The signed-in app's frame: a left sidebar (product, New conversation, the Workspace screens with the pending-approvals
  * count (#129: folded, its heading carries the count; no Ask link: New conversation and the conversations lead there),
  * the officer's pinned conversations and groups (#102, in pin order; a pinned conversation shows only there), then their other groups
- * and the rest under Recent, then the officer's name with Settings and Sign out, #123) beside the screen. Conversations are dragged onto a group or Recent,
- * unpinned groups onto another to reorder them (#101); each has a menu way too. Below a tablet width the sidebar is a drawer behind a Menu button.
+ * with Recent conversations (the rest) at its place among them (#130), then the officer's name with Settings and Sign out, #123) beside
+ * the screen. Conversations are dragged onto a group or Recent, unpinned groups and Recent onto another to reorder them (#101, #130);
+ * each has a menu way too. Below a tablet width the sidebar is a drawer behind a Menu button.
  * On a desktop the officer can hide it (#126, Hide menu or Ctrl/⌘B, saved with their settings): Show menu, Search and
  * New conversation then sit at the top left, and the screen has the full width.
  */
@@ -86,7 +92,9 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   /** The conversations have been listed once: until then Recent shows no count (not a 0 that isn't so). */
   const [threadsListed, setThreadsListed] = useState(false);
-  const [groups, setGroups] = useState<Group[]>([]);
+  /** The officer's groups in their order, and Recent conversations' place among them (#130). */
+  const [groupList, setGroupList] = useState<GroupList>({ groups: [], recent: 0 });
+  const groups = groupList.groups;
   /** The groups have been listed once: from then on, folds of groups not listed are dropped when the folds are saved. */
   const [groupsListed, setGroupsListed] = useState(false);
   /** A conversation just moved: its Options button in the new place takes focus once, then this clears. */
@@ -147,7 +155,7 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
     void fetch("/api/groups")
       .then(async (r) => {
         if (!r.ok) return;
-        setGroups((await r.json()) as Group[]);
+        setGroupList((await r.json()) as GroupList);
         setGroupsListed(true);
       })
       .catch(() => {});
@@ -203,11 +211,12 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
     saveFolds(next);
   }
 
-  /** The folds that hide where `thread` is shown: Pinned; else its group and the section holding that group; else Recent. */
+  /** The folds that hide where `thread` is shown: Pinned; else its group and the section holding that group; else
+   * Recent, which is among the groups (#130). */
   function foldsOver(thread: Pick<ThreadSummary, "pinned" | "group_id">): string[] {
     if (thread.pinned != null) return ["pinned"];
     const group = groups.find((g) => g.group_id === thread.group_id);
-    if (!group) return ["recent"];
+    if (!group) return ["recent", "groups"];
     return [group.group_id, sectionOf(group)];
   }
 
@@ -395,7 +404,7 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
   function deleted(thread: ThreadSummary) {
     setThreads((all) => all.filter((t) => t.thread_id !== thread.thread_id));
     setAnnouncement(`Deleted ${thread.title}`);
-    conversationsHeading.current?.focus();
+    (conversationsHeading.current ?? groupsHeading.current)?.focus(); // Recent is folded away with Groups
     // The deleted conversation can't stay open (or be reopened on the way back to Ask).
     if (sessionStorage.getItem(ACTIVE_THREAD) === thread.thread_id) sessionStorage.removeItem(ACTIVE_THREAD);
     if (thread.thread_id === active) control.current?.startNew();
@@ -423,7 +432,7 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
   }
 
   function pinnedGroup(group: Group, place: number | null) {
-    setGroups((all) => all.map((g) => (g.group_id === group.group_id ? { ...g, pinned: place } : g)));
+    setGroupList((list) => ({ ...list, groups: list.groups.map((g) => (g.group_id === group.group_id ? { ...g, pinned: place } : g)) }));
     unfold(sectionOf({ ...group, pinned: place })); // shown in its new place, so its Options keeps focus
     setAnnouncement(`${place == null ? "Unpinned" : "Pinned"} group ${group.name}`);
     setMovingGroup(group.group_id);
@@ -437,37 +446,40 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
     setDropError(refusal.refused);
   }
 
-  /** Puts an unpinned group at `index` among the unpinned groups (pinned ones keep their place in the officer's order,
-   * which is theirs again once unpinned); resolves to the refusal, or null once reordered (and announced). */
-  async function reorder(group: Group, index: number): Promise<string | null> {
-    const shown = unpinnedGroups.map((g) => g.group_id).filter((id) => id !== group.group_id);
-    shown.splice(index, 0, group.group_id);
+  /** Puts an unpinned group or Recent at `index` among those listed under Groups (pinned groups keep their slots in the
+   * officer's order, which are theirs again once unpinned); resolves to the refusal, or null once reordered (and announced). */
+  async function reorder(item: Placed, index: number): Promise<string | null> {
+    const shown = listed.map(idOf).filter((id) => id !== idOf(item));
+    shown.splice(index, 0, idOf(item));
     const next = shown[Symbol.iterator]();
-    const order = groups.map((g) => (g.pinned == null ? (next.next().value as string) : g.group_id));
+    const ids = order.map((o) => (o === RECENT || o.pinned == null ? (next.next().value as string) : o.group_id));
     try {
       const response = await fetch("/api/groups/order", {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ group_ids: order }),
+        body: JSON.stringify({ group_ids: ids }),
       });
       if (!response.ok) {
         refresh(); // 409: groups were created or deleted elsewhere
         return await refusalDetail(response, "The groups couldn't be reordered.");
       }
-      setGroups((await response.json()) as Group[]);
+      setGroupList((await response.json()) as GroupList);
       setDropError(null);
-      setAnnouncement(`Moved group ${group.name} to position ${index + 1} of ${shown.length}`);
+      const what = item === RECENT ? "Recent conversations" : `group ${item.name}`;
+      setAnnouncement(`Moved ${what} to position ${index + 1} of ${shown.length}`);
       return null;
     } catch {
       return "The groups couldn't be reordered. Try again.";
     }
   }
 
-  /** Where the dragged row could be dropped: a group's ID, or RECENT. Dropping it where it already is does nothing. */
+  /** Where the dragged row could be dropped: a group's ID, or RECENT. Dropping it where it already is does nothing; a
+   * group or Recent goes only among those listed under Groups. */
   function accepts(zone: string): boolean {
-    if (dragged?.kind === "thread") return zone !== (groupOf(dragged.thread) ?? RECENT);
-    if (dragged?.kind === "group") return unpinnedGroups.some((g) => g.group_id === zone && g.group_id !== dragged.group.group_id);
-    return false;
+    if (!dragged) return false;
+    if (dragged.kind === "thread") return zone !== (groupOf(dragged.thread) ?? RECENT);
+    const self = dragged.kind === "recent" ? RECENT : dragged.group.group_id;
+    return zone !== self && listed.some((item) => idOf(item) === zone);
   }
 
   function dragHandle(next: Dragged, label: string): DragHandle {
@@ -509,25 +521,34 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
         setDragged(null);
         if (dragged.kind === "thread") void dropThread(dragged.thread, zone === RECENT ? null : zone);
         else {
-          const target = unpinnedGroups.findIndex((g) => g.group_id === zone);
-          void reorder(dragged.group, target).then((refused) => refused && setDropError(refused));
+          const target = listed.findIndex((item) => idOf(item) === zone);
+          void reorder(dragged.kind === "recent" ? RECENT : dragged.group, target).then((refused) => refused && setDropError(refused));
         }
       },
     };
   }
 
   function created(group: Group) {
-    setGroups((all) => [...all, group]);
+    // As plg-api places it: last, but just above Recent while Recent is last under Groups (pinned groups' slots after
+    // Recent stay after it).
+    setGroupList(({ groups: all, recent }) =>
+      all.slice(recent).some((g) => g.pinned == null)
+        ? { groups: [...all, group], recent }
+        : { groups: [...all.slice(0, recent), group, ...all.slice(recent)], recent: recent + 1 },
+    );
     setAnnouncement(`Created group ${group.name}`);
   }
 
   function renamedGroup(groupId: string, name: string) {
-    setGroups((all) => all.map((g) => (g.group_id === groupId ? { ...g, name } : g)));
+    setGroupList((list) => ({ ...list, groups: list.groups.map((g) => (g.group_id === groupId ? { ...g, name } : g)) }));
     setAnnouncement(`Renamed group to ${name}`);
   }
 
   function deletedGroup(group: Group) {
-    setGroups((all) => all.filter((g) => g.group_id !== group.group_id));
+    setGroupList(({ groups: all, recent }) => {
+      const at = all.findIndex((g) => g.group_id === group.group_id);
+      return { groups: all.filter((g) => g.group_id !== group.group_id), recent: at >= 0 && at < recent ? recent - 1 : recent };
+    });
     setThreads((all) => all.map((t) => (t.group_id === group.group_id ? { ...t, group_id: null } : t)));
     unfold(group.group_id); // dropped from the saved folds
     setAnnouncement(`Deleted group ${group.name}. Its conversations are back in Recent.`);
@@ -551,7 +572,10 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
   const groupOf = (t: ThreadSummary) => (t.group_id && known.has(t.group_id) ? t.group_id : null);
   const unpinned = threads.filter((t) => t.pinned == null);
   const ungrouped = unpinned.filter((t) => groupOf(t) === null);
-  const unpinnedGroups = groups.filter((g) => g.pinned == null);
+  /** plg-api's group order: the officer's groups, pinned ones too, with Recent conversations at its place (#130). */
+  const order: Placed[] = [...groups.slice(0, groupList.recent), RECENT, ...groups.slice(groupList.recent)];
+  /** What Groups lists, in order: the unpinned groups and Recent. */
+  const listed = order.filter((item) => item === RECENT || item.pinned == null);
   /** Workspace (#129) folded while approvals wait: its heading counts them, so folding it never hides that they do. */
   const workspaceOpen = !folded.has("workspace");
   const workspaceBadge =
@@ -583,7 +607,7 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
     />
   );
 
-  /** A group and its unpinned conversations; `index` among the unpinned groups (none for a pinned one: no Move up/down). */
+  /** A group and its unpinned conversations; `index` among those listed under Groups (none for a pinned one: no Move up/down). */
   const groupSection = (g: Group, index?: number) => {
     const members = unpinned.filter((t) => groupOf(t) === g.group_id);
     const reorderable = index !== undefined;
@@ -599,7 +623,7 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
         onPinned={(place) => pinnedGroup(g, place)}
         focusOptions={movingGroup === g.group_id}
         onFocused={() => setMovingGroup(null)}
-        position={reorderable ? { index, total: unpinnedGroups.length } : undefined}
+        position={reorderable ? { index, total: listed.length } : undefined}
         onMove={reorderable ? (to) => reorder(g, to) : undefined}
         drag={reorderable ? dragHandle({ kind: "group", group: g }, g.name) : undefined}
         drop={dropZone(g.group_id)}
@@ -608,6 +632,33 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
       </GroupSection>
     );
   };
+
+  /** Recent conversations (#130), at `index` among those listed under Groups. */
+  const recentSection = (index: number) => (
+    <RecentSection
+      key={RECENT}
+      toggleRef={conversationsHeading}
+      count={threadsListed ? ungrouped.length : undefined}
+      expanded={recentOpen}
+      onToggle={() => toggle("recent")}
+      position={{ index, total: listed.length }}
+      onMove={(to) => reorder(RECENT, to)}
+      drag={dragHandle({ kind: "recent" }, "Recent conversations")}
+      drop={dropZone(RECENT)}
+    >
+      {threads.length === 0 ? (
+        <p className={styles.empty}>No conversations yet.</p>
+      ) : ungrouped.length === 0 ? (
+        <p className={styles.empty}>
+          {pins.some((p) => "thread" in p) ? "Every conversation is pinned or in a group." : "Every conversation is in a group."}
+        </p>
+      ) : (
+        <ul aria-label="Recent conversations" className={styles.groupList}>
+          {ungrouped.map(conversationItem)}
+        </ul>
+      )}
+    </RecentSection>
+  );
 
   return (
     <ShellProvider value={shell}>
@@ -772,12 +823,10 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
             </h2>
             {groupsOpen && (
               <div id="conversation-groups">
-                {unpinnedGroups.length > 0 && (
-                  <ul aria-label="Groups" className={styles.groups}>
-                    {unpinnedGroups.map((g, index) => groupSection(g, index))}
-                  </ul>
-                )}
                 <NewGroup onCreated={created} />
+                <ul aria-label="Groups" className={styles.groups}>
+                  {listed.map((item, index) => (item === RECENT ? recentSection(index) : groupSection(item, index)))}
+                </ul>
               </div>
             )}
             {dropError && (
@@ -785,31 +834,6 @@ export function AppShell({ user, children }: { user: UserCtx; children: ReactNod
                 {dropError}
               </p>
             )}
-            <div className={styles.recent} {...dropZone(RECENT)}>
-              <h2 className={styles.groupHeading}>
-                <FoldButton
-                  ref={conversationsHeading}
-                  name="Recent conversations"
-                  count={threadsListed ? ungrouped.length : undefined}
-                  expanded={recentOpen}
-                  controls="recent-conversations"
-                  onToggle={() => toggle("recent")}
-                />
-              </h2>
-              {recentOpen && (
-                <div id="recent-conversations">
-                  {threads.length === 0 ? (
-                    <p className={styles.empty}>No conversations yet.</p>
-                  ) : ungrouped.length === 0 ? (
-                    <p className={styles.empty}>
-                      {pins.some((p) => "thread" in p) ? "Every conversation is pinned or in a group." : "Every conversation is in a group."}
-                    </p>
-                  ) : (
-                    <ul aria-label="Recent conversations">{ungrouped.map(conversationItem)}</ul>
-                  )}
-                </div>
-              )}
-            </div>
           </nav>
 
           <Footer user={user} settingsCurrent={current(pathname, "/settings")} onNavigate={() => closeDrawer(false)} />

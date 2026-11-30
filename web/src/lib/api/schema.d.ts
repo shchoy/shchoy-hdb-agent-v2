@@ -182,7 +182,7 @@ export interface paths {
         };
         /**
          * List Groups
-         * @description Your own conversation groups, in your order.
+         * @description Your own conversation groups, in your order, and where Recent conversations goes among them.
          */
         get: operations["list_groups_groups_get"];
         put?: never;
@@ -204,7 +204,7 @@ export interface paths {
         get?: never;
         /**
          * Reorder Groups
-         * @description Reorder your groups: name each of them once, in the new order.
+         * @description Reorder your groups and Recent conversations ("recent"): name each of them once, in the new order.
          */
         put: operations["reorder_groups_groups_order_put"];
         post?: never;
@@ -1336,11 +1336,24 @@ export interface components {
             pinned?: number | null;
         };
         /**
+         * GroupList
+         * @description An officer's groups and where Recent conversations goes among them (#130).
+         */
+        GroupList: {
+            /** Groups */
+            groups: components["schemas"]["Group"][];
+            /** Recent */
+            recent: number;
+        };
+        /**
          * GroupOrderRequest
-         * @description Every one of the officer's groups, once each, in the new order (#101).
+         * @description Every one of the officer's groups and Recent conversations, once each, in the new order (#101, #130).
          */
         GroupOrderRequest: {
-            /** Group Ids */
+            /**
+             * Group Ids
+             * @description Group IDs, and "recent" at Recent conversations' place.
+             */
             group_ids: string[];
         };
         /**
@@ -3442,7 +3455,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Group"][];
+                    "application/json": components["schemas"]["GroupList"];
                 };
             };
             /** @description Validation Error */
@@ -3514,10 +3527,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Group"][];
+                    "application/json": components["schemas"]["GroupList"];
                 };
             };
-            /** @description The order doesn't name each of your groups once */
+            /** @description The order doesn't name each of your groups and Recent once */
             409: {
                 headers: {
                     [name: string]: unknown;

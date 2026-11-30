@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import type { Group } from "@/lib/events";
 import { FoldButton } from "./FoldButton";
 import { MoreIcon, PlusIcon } from "./icons";
@@ -45,9 +45,9 @@ export function GroupSection({
   focusOptions?: boolean;
   /** Its Options button has taken the focus `focusOptions` asked for. */
   onFocused?(): void;
-  /** Where it is among the officer's unpinned groups (0-based) and how many there are; none: no Move up / down. */
-  position?: { index: number; total: number };
-  /** Move it to this index among the unpinned groups (#101); resolves to the refusal shown, or null once moved. */
+  /** Where it is among the officer's unpinned groups and Recent conversations (#130); none: no Move up / down. */
+  position?: Position;
+  /** Move it to this index among them (#101); resolves to the refusal shown, or null once moved. */
   onMove?(index: number): Promise<string | null>;
   /** Makes its row (name and Options) draggable (#101). */
   drag?: DragHandle;
@@ -245,20 +245,7 @@ export function GroupSection({
               {group.pinned == null ? "Pin group" : "Unpin group"}
             </button>
           </li>
-          {position && position.index > 0 && (
-            <li role="none">
-              <button type="button" role="menuitem" tabIndex={-1} disabled={working} onClick={() => void move(position.index - 1)}>
-                Move up
-              </button>
-            </li>
-          )}
-          {position && position.index < position.total - 1 && (
-            <li role="none">
-              <button type="button" role="menuitem" tabIndex={-1} disabled={working} onClick={() => void move(position.index + 1)}>
-                Move down
-              </button>
-            </li>
-          )}
+          {position && <MoveItems position={position} working={working} onMove={(to) => void move(to)} />}
           <li role="none">
             <button type="button" role="menuitem" tabIndex={-1} onClick={() => setMode("confirm")}>
               Delete group
@@ -302,6 +289,146 @@ export function GroupSection({
             {children}
           </ul>
         ))}
+    </li>
+  );
+}
+
+/** Where an item is among the officer's unpinned groups and Recent conversations (0-based), and how many there are. */
+type Position = { index: number; total: number };
+
+/** Move up / Move down (#101), the menu items that are the keyboard way to drag a row among the others. */
+function MoveItems({ position, working, onMove }: { position: Position; working: boolean; onMove(index: number): void }) {
+  return (
+    <>
+      {position.index > 0 && (
+        <li role="none">
+          <button type="button" role="menuitem" tabIndex={-1} disabled={working} onClick={() => onMove(position.index - 1)}>
+            Move up
+          </button>
+        </li>
+      )}
+      {position.index < position.total - 1 && (
+        <li role="none">
+          <button type="button" role="menuitem" tabIndex={-1} disabled={working} onClick={() => onMove(position.index + 1)}>
+            Move down
+          </button>
+        </li>
+      )}
+    </>
+  );
+}
+
+/**
+ * Recent conversations (#130): the fixed group of the conversations in no group, which the officer places among their
+ * groups. Its Options menu only moves it (Move up / Move down: it can't be renamed, pinned or deleted), offered while
+ * there is a group to move it past; dragging its row onto a group does the same. It takes dropped conversations and groups.
+ */
+export function RecentSection({
+  toggleRef,
+  count,
+  expanded,
+  onToggle,
+  position,
+  onMove,
+  drag,
+  drop,
+  children,
+}: {
+  /** Its fold button, which takes the focus when a conversation is deleted. */
+  toggleRef: Ref<HTMLButtonElement>;
+  /** How many conversations it holds; undefined until they have been listed. */
+  count: number | undefined;
+  expanded: boolean;
+  onToggle(): void;
+  position: Position;
+  onMove(index: number): Promise<string | null>;
+  drag: DragHandle;
+  drop: DropZone;
+  /** What it shows unfolded: its conversations, or why there are none. */
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+  const options = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLUListElement>(null);
+  const refocus = useRef(false);
+  const id = useId();
+
+  useEffect(() => {
+    if (open) menu.current?.querySelector<HTMLElement>(MENU_ITEMS)?.focus();
+    else if (refocus.current) {
+      refocus.current = false;
+      options.current?.focus();
+    }
+  }, [open]);
+
+  function close() {
+    refocus.current = true;
+    setOpen(false);
+  }
+
+  async function move(index: number) {
+    setWorking(true);
+    refocus.current = true; // back on Options once moved, even if the menu lost focus as Recent moved
+    const refused = await onMove(index);
+    setWorking(false);
+    setError(refused);
+    setOpen(false);
+  }
+
+  return (
+    <li className={styles.group} {...drop}>
+      <div className={styles.row} draggable {...drag}>
+        <h3 className={styles.groupName}>
+          <FoldButton
+            ref={toggleRef}
+            name="Recent conversations"
+            count={count}
+            expanded={expanded}
+            controls="recent-conversations"
+            onToggle={onToggle}
+          />
+        </h3>
+        {position.total > 1 && (
+          <button
+            ref={options}
+            type="button"
+            className={styles.options}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            aria-controls={open ? `${id}-menu` : undefined}
+            onClick={() => {
+              setError(null);
+              setOpen(!open);
+            }}
+          >
+            <MoreIcon />
+            <span className={styles.visuallyHidden}>Options for Recent conversations</span>
+          </button>
+        )}
+      </div>
+      {open && (
+        <ul
+          ref={menu}
+          id={`${id}-menu`}
+          role="menu"
+          aria-label="Recent conversations"
+          className={styles.menu}
+          onKeyDown={(e) => onMenuKey(e, close, () => setOpen(false))}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== options.current) setOpen(false);
+          }}
+        >
+          <MoveItems position={position} working={working} onMove={(to) => void move(to)} />
+        </ul>
+      )}
+      {!open && error && (
+        <p role="alert" className={styles.rowError}>
+          {error}
+        </p>
+      )}
+      {expanded && <div id="recent-conversations">{children}</div>}
     </li>
   );
 }

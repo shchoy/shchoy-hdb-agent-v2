@@ -678,7 +678,7 @@
     "/groups": {
       "get": {
         "summary": "List Groups",
-        "description": "Your own conversation groups, in your order.",
+        "description": "Your own conversation groups, in your order, and where Recent conversations goes among them.",
         "operationId": "list_groups_groups_get",
         "parameters": [
           {
@@ -706,11 +706,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Group"
-                  },
-                  "title": "Response List Groups Groups Get"
+                  "$ref": "#/components/schemas/GroupList"
                 }
               }
             }
@@ -787,7 +783,7 @@
     "/groups/order": {
       "put": {
         "summary": "Reorder Groups",
-        "description": "Reorder your groups: name each of them once, in the new order.",
+        "description": "Reorder your groups and Recent conversations (\"recent\"): name each of them once, in the new order.",
         "operationId": "reorder_groups_groups_order_put",
         "parameters": [
           {
@@ -825,17 +821,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Group"
-                  },
-                  "title": "Response Reorder Groups Groups Order Put"
+                  "$ref": "#/components/schemas/GroupList"
                 }
               }
             }
           },
           "409": {
-            "description": "The order doesn't name each of your groups once"
+            "description": "The order doesn't name each of your groups and Recent once"
           },
           "422": {
             "description": "Validation Error",
@@ -4178,6 +4170,28 @@
         "title": "Group",
         "description": "One of an officer's own, flat conversation groups (#100)."
       },
+      "GroupList": {
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "recent": {
+            "type": "integer",
+            "title": "Recent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "groups",
+          "recent"
+        ],
+        "title": "GroupList",
+        "description": "An officer's groups and where Recent conversations goes among them (#130)."
+      },
       "GroupOrderRequest": {
         "properties": {
           "group_ids": {
@@ -4185,7 +4199,8 @@
               "type": "string"
             },
             "type": "array",
-            "title": "Group Ids"
+            "title": "Group Ids",
+            "description": "Group IDs, and \"recent\" at Recent conversations' place."
           }
         },
         "type": "object",
@@ -4193,7 +4208,7 @@
           "group_ids"
         ],
         "title": "GroupOrderRequest",
-        "description": "Every one of the officer's groups, once each, in the new order (#101)."
+        "description": "Every one of the officer's groups and Recent conversations, once each, in the new order (#101, #130)."
       },
       "GroupRequest": {
         "properties": {

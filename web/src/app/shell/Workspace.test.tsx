@@ -20,7 +20,7 @@ const WORKSPACE = ["Approvals", "Tasks", "Document check", "Library", "Memory"];
 function api({ approvals = [] as unknown[] } = {}) {
   server.use(
     http.get("/api/threads", () => HttpResponse.json([])),
-    http.get("/api/groups", () => HttpResponse.json([])),
+    http.get("/api/groups", () => HttpResponse.json({ groups: [], recent: 0 })),
     http.get("/api/approvals", () => HttpResponse.json(approvals)),
   );
   return settingsSaves();

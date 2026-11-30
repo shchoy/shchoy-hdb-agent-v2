@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   DECISION,
   FIRST_OPEN,
@@ -15,6 +15,7 @@ import {
   ask,
   attach,
   askInNewConversation,
+  listedGroups,
   marker,
   openConversation,
   savedAfter,
@@ -498,10 +499,7 @@ test("an officer drags a conversation into a group and reorders groups by drag a
   // `has` is relative to each list item: not rooted at the nav.
   const groupItem = (name: string) =>
     conversations.getByRole("listitem").filter({ has: page.getByRole("button", { name: toggleName(name) }) }).first();
-  const order = async () => {
-    const groups = (await (await page.request.get("/api/groups")).json()) as { group_id: string; name: string }[];
-    return groups.filter((g) => g.name === first || g.name === second).map((g) => g.name);
-  };
+  const order = async () => (await listedGroups(page)).groups.filter((g) => g.name === first || g.name === second).map((g) => g.name);
 
   for (const name of [first, second]) {
     await conversations.getByRole("button", { name: "New group" }).click();
@@ -557,9 +555,92 @@ test("an officer drags a conversation into a group and reorders groups by drag a
   await expect.poll(order).toEqual([first, second]);
 
   // Leave the shared server as found (the conversation goes back to Recent).
-  const groups = (await (await page.request.get("/api/groups")).json()) as { group_id: string; name: string }[];
-  for (const g of groups.filter((g) => g.name === first || g.name === second))
+  for (const g of (await listedGroups(page)).groups.filter((g) => g.name === first || g.name === second))
     expect((await page.request.delete(`/api/groups/${g.group_id}`)).status()).toBe(204);
+});
+
+test("an officer drags Recent conversations above a group, sees it there in another browser, and moves it back by keyboard (#130)", async ({
+  page,
+  browser,
+}) => {
+  await signIn(page, OFFICER);
+  const name = `Below Recent ${Date.now()}`;
+  const conversations = page.getByRole("navigation", { name: "Conversations" });
+  const updates = page.getByRole("status", { name: "Conversation updates" });
+  const recentToggle = (on: Page) =>
+    on.getByRole("navigation", { name: "Conversations" }).getByRole("button", { name: /^Recent conversations, \d+ conversations?$/ });
+  const groupToggle = (on: Page) =>
+    on.getByRole("navigation", { name: "Conversations" }).getByRole("button", { name: new RegExp(`^${name}, \\d+ conversations?$`) });
+  /** Recent conversations comes just before the group (in what Groups lists, top to bottom). */
+  const recentJustAbove = async (on: Page) => {
+    const headings = await on.getByRole("list", { name: "Groups" }).getByRole("heading", { level: 3 }).allInnerTexts();
+    const recent = headings.findIndex((h) => h.startsWith("Recent conversations"));
+    return recent >= 0 && headings[recent + 1]?.startsWith(name);
+  };
+
+  await conversations.getByRole("button", { name: "New group" }).click();
+  await page.keyboard.type(name);
+  await page.keyboard.press("Enter");
+  await expect(updates).toHaveText(`Created group ${name}`);
+  try {
+    // Recent is last until moved (a new group goes above it): drag it onto the new group, which it then precedes.
+    // Every group it can go to is outlined while it is dragged, the one under it tinted.
+    // `has` is relative to each list item: not rooted at the nav.
+    const item = (toggle: RegExp) => conversations.getByRole("listitem").filter({ has: page.getByRole("button", { name: toggle }) }).first();
+    const recentItem = item(/^Recent conversations, \d+ conversations?$/);
+    const groupItem = item(new RegExp(`^${name}, \\d+ conversations?$`));
+    await recentToggle(page).hover();
+    await page.mouse.down();
+    const from = (await recentToggle(page).boundingBox())!;
+    await page.mouse.move(from.x + 20, from.y + from.height / 2, { steps: 5 });
+    await groupToggle(page).hover();
+    await expect(groupItem).toHaveAttribute("data-drop", "over");
+    await expect(recentItem).toHaveAttribute("data-drop", "none");
+    expect(await seriousViolations(page)).toEqual([]);
+    await groupToggle(page).hover(); // a fresh dragover after axe's run, so the drop lands here
+    await page.mouse.up();
+
+    await expect(updates).toHaveText(/^Moved Recent conversations to position \d+ of \d+$/);
+    await expect.poll(() => recentJustAbove(page)).toBe(true);
+    const saved = await listedGroups(page);
+    expect(saved.groups[saved.recent]?.name).toBe(name);
+
+    // Another browser: Recent above the group once the groups are listed, and after a reload.
+    const elsewhere = await browser.newPage();
+    try {
+      await signIn(elsewhere, OFFICER);
+      await expect(groupToggle(elsewhere)).toBeVisible();
+      expect(await recentJustAbove(elsewhere)).toBe(true);
+      await elsewhere.reload();
+      await expect(groupToggle(elsewhere)).toBeVisible();
+      expect(await recentJustAbove(elsewhere)).toBe(true);
+    } finally {
+      await elsewhere.close();
+    }
+
+    // The keyboard way back: Move down in Recent's menu (it has no Rename, Pin or Delete), focus back on its Options.
+    const options = conversations.getByRole("button", { name: "Options for Recent conversations" });
+    await options.focus();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("menu", { name: "Recent conversations" });
+    await expect(menu.getByRole("menuitem", { name: "Move down" })).toBeVisible();
+    await expect(menu.getByRole("menuitem").filter({ hasText: /Rename|Pin|Delete/ })).toHaveCount(0);
+    await menu.getByRole("menuitem", { name: "Move down" }).focus();
+    expect(await seriousViolations(page)).toEqual([]);
+    await page.keyboard.press("Enter");
+    await expect(updates).toHaveText(/^Moved Recent conversations to position (\d+) of \1$/);
+    await expect(options).toBeFocused();
+    await expect.poll(async () => {
+      const listed = await listedGroups(page);
+      return listed.recent === listed.groups.length;
+    }).toBe(true);
+  } finally {
+    // Leave the shared server as found: Recent last, the group gone.
+    const listed = await listedGroups(page);
+    if (listed.recent !== listed.groups.length)
+      await page.request.put("/api/groups/order", { data: { group_ids: [...listed.groups.map((g) => g.group_id), "recent"] } });
+    for (const g of listed.groups.filter((g) => g.name === name)) await page.request.delete(`/api/groups/${g.group_id}`);
+  }
 });
 
 test("an officer pins a conversation and a group by keyboard, sees them pinned in another browser, then unpins (#102)", async ({

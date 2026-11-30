@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS: OfficerSettings = {
   chat_font: "hanken",
   color_scheme: "orange",
   sidebar: "shown",
+  sidebar_width: 17,
 };
 
 /** The theme choices, in the order Settings offers them. */
@@ -43,6 +44,15 @@ export const COLOR_SCHEMES = ["orange", "teal", "blue", "violet", "graphite"] as
 /** The sidebar choices (#126), set by Hide menu / Show menu (or Ctrl/⌘B), not on Settings. */
 export const SIDEBAR_CHOICES = ["shown", "hidden"] as const satisfies readonly SidebarChoice[];
 
+/** The sidebar's width on a desktop (#127), in rem: its edge is dragged (or stepped) between the limits, by quarter rems. */
+export const SIDEBAR_WIDTH = { min: 14, max: 28, default: DEFAULT_SETTINGS.sidebar_width, quantum: 0.25 } as const;
+
+/** `rem` as a width the sidebar can take: within the limits, to the nearest quarter rem. */
+export function sidebarWidth(rem: number): number {
+  const quarters = Math.round(rem / SIDEBAR_WIDTH.quantum) * SIDEBAR_WIDTH.quantum;
+  return Math.min(Math.max(quarters, SIDEBAR_WIDTH.min), SIDEBAR_WIDTH.max);
+}
+
 /** The size a step Smaller (-1) or Larger (+1) from `size` leads to; `size` itself at that end. */
 export function stepChatTextSize(size: ChatTextSize, step: -1 | 1): ChatTextSize {
   const at = CHAT_TEXT_SIZES.indexOf(size);
@@ -57,6 +67,10 @@ const settingsSchema = z
     chat_font: z.enum(CHAT_FONTS).catch(DEFAULT_SETTINGS.chat_font),
     color_scheme: z.enum(COLOR_SCHEMES).catch(DEFAULT_SETTINGS.color_scheme),
     sidebar: z.enum(SIDEBAR_CHOICES).catch(DEFAULT_SETTINGS.sidebar),
+    sidebar_width: z
+      .number()
+      .refine((w) => sidebarWidth(w) === w)
+      .catch(DEFAULT_SETTINGS.sidebar_width),
   })
   .catch(DEFAULT_SETTINGS);
 

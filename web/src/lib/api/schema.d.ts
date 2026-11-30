@@ -1627,6 +1627,11 @@ export interface components {
              * @enum {string}
              */
             sidebar: "shown" | "hidden";
+            /**
+             * Sidebar Width
+             * @default 17
+             */
+            sidebar_width: number;
         };
         /** OutboxItem */
         OutboxItem: {
@@ -1980,6 +1985,8 @@ export interface components {
             color_scheme?: ("orange" | "teal" | "blue" | "violet" | "graphite") | null;
             /** Sidebar */
             sidebar?: ("shown" | "hidden") | null;
+            /** Sidebar Width */
+            sidebar_width?: number | null;
         };
         /**
          * Side

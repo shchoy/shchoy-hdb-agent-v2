@@ -403,6 +403,98 @@ test.describe("hiding the sidebar (#126)", () => {
   });
 });
 
+test.describe("resizing the sidebar (#127)", () => {
+  test.use({ colorScheme: "light", viewport: { width: 1280, height: 800 } });
+  test.afterEach(({ page }) => resetSettings(page, OFFICER));
+
+  const sidebar = (page: Page) => page.locator("#app-sidebar");
+  const edge = (page: Page) => page.getByRole("separator", { name: "Resize menu" });
+  const widthOf = (page: Page) => sidebar(page).evaluate((e) => e.getBoundingClientRect().width);
+  /** The line drawn along the edge (its ::after), transparent until hovered, focused or dragged. */
+  const line = (page: Page) => edge(page).evaluate((e) => getComputedStyle(e, "::after").backgroundColor);
+
+  /** The settings saves the page sends from now on. */
+  function saves(page: Page) {
+    const sent: unknown[] = [];
+    page.on("request", (r) => {
+      if (r.url().endsWith("/api/settings") && r.method() === "PATCH") sent.push(r.postDataJSON());
+    });
+    return sent;
+  }
+
+  test("dragging its edge resizes it within 14–28rem, the screen beside it reflowing; saved once, still that wide after a reload and from the first byte", async ({
+    page,
+  }) => {
+    await signIn(page, OFFICER);
+    expect(await widthOf(page)).toBe(272); // 17rem
+    expect(await line(page)).toBe("rgba(0, 0, 0, 0)");
+    await edge(page).hover();
+    await expect.poll(() => line(page)).not.toBe("rgba(0, 0, 0, 0)");
+    const sent = saves(page);
+
+    const box = (await edge(page).boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 400, y, { steps: 8 }); // past 28rem
+    expect(await widthOf(page)).toBe(448);
+    await page.mouse.move(x - 200, y, { steps: 8 }); // short of 14rem
+    expect(await widthOf(page)).toBe(224);
+    const saved = page.waitForResponse((r) => r.url().endsWith("/api/settings") && r.request().method() === "PATCH");
+    await page.mouse.move(x + 80, y, { steps: 4 });
+    expect(sent).toEqual([]);
+    await page.mouse.up();
+    expect((await saved).ok()).toBe(true);
+
+    expect(await widthOf(page)).toBe(352); // 22rem
+    await expect(edge(page)).toHaveAttribute("aria-valuenow", "22");
+    expect(await page.locator("#content").evaluate((e) => e.getBoundingClientRect().left)).toBe(352);
+    expect(sent).toEqual([{ sidebar_width: 22 }]);
+
+    await page.reload();
+    expect(await widthOf(page)).toBe(352);
+    expect(await firstByte(page, "/library")).toContain("--sidebar-chosen-width:22rem");
+  });
+
+  test("its edge steps by keyboard, a double click puts it back to 17rem, and hiding the sidebar keeps the width for when it is shown", async ({
+    page,
+  }) => {
+    await signIn(page, OFFICER);
+    await edge(page).focus();
+    await savedAfter(page, () => page.keyboard.press("ArrowRight"));
+    await expect.poll(() => line(page)).not.toBe("rgba(0, 0, 0, 0)"); // focused by keyboard: the line shows too
+    await expect(edge(page)).toHaveAttribute("aria-valuenow", "17.5");
+    await savedAfter(page, () => page.keyboard.press("End"));
+    expect(await widthOf(page)).toBe(448);
+
+    await savedAfter(page, () => edge(page).dblclick());
+    expect(await widthOf(page)).toBe(272);
+
+    await savedAfter(page, () => page.keyboard.press("PageUp")); // the edge still has focus: 19rem
+    await savedAfter(page, () => page.getByRole("button", { name: "Hide menu", exact: true }).click());
+    await expect(edge(page)).toHaveCount(0);
+    await page.reload();
+    await expect(edge(page)).toHaveCount(0);
+    await savedAfter(page, () => page.getByRole("button", { name: "Show menu", exact: true }).click());
+    expect(await widthOf(page)).toBe(304);
+    await expect(edge(page)).toHaveAttribute("aria-valuenow", "19");
+  });
+
+  test("a phone's drawer is as ever, whatever width was saved on a desktop", async ({ page }) => {
+    await signIn(page, OFFICER);
+    await saveSettings(page, { sidebar_width: 26 });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await visit(page, "/library");
+    await expect(edge(page)).toBeHidden();
+
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
+    expect(await widthOf(page)).toBe(272);
+    await expect(edge(page)).toHaveCount(0);
+  });
+});
+
 test.describe("the compact sidebar", () => {
   for (const [label, viewport] of [
     ["on a desktop", { width: 1280, height: 800 }],

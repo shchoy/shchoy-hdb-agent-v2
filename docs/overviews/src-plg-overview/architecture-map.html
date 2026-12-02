@@ -1,0 +1,487 @@
+<title>Super-Librarian Architecture Map</title>
+<meta name="documents-commit" content="5c993e7">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: a layered system diagram (who asks → serving → agent graph → engines → stores → offline jobs) with a detail panel and guided tours */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --fg: #17202b; --muted: #5b6676; --line: #c9d0da; --edge: #8a95a5;
+  --accent: #d9670f; --accent-soft: #fde9d6;
+  --serve: #2f6fd0; --serve-bg: #e5eefc;
+  --graph: #d9670f; --graph-bg: #fdeedd;
+  --spec: #b04a8f; --spec-bg: #f8e4f1;
+  --engine: #1f8a70; --engine-bg: #dcf2ea;
+  --store: #5e6a7b; --store-bg: #e9ecf1;
+  --offline: #6b4fc8; --offline-bg: #ece7fb;
+  --cross: #a07a00; --cross-bg: #fbf1cf;
+  --container: #fbfbfc;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f141b; --surface: #17202b; --fg: #e6ebf2; --muted: #9aa6b6; --line: #2d3a4a; --edge: #6d7b8e;
+  --accent: #ff9a45; --accent-soft: #3a2a1b;
+  --serve: #7eaaf2; --serve-bg: #1a2a45;
+  --graph: #ff9a45; --graph-bg: #3a2817;
+  --spec: #e389c4; --spec-bg: #3a1d31;
+  --engine: #5dcfac; --engine-bg: #143529;
+  --store: #a9b4c3; --store-bg: #232c38;
+  --offline: #a993f2; --offline-bg: #29224a;
+  --cross: #e6c04f; --cross-bg: #3a3116;
+  --container: #131a23; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f141b; --surface: #17202b; --fg: #e6ebf2; --muted: #9aa6b6; --line: #2d3a4a; --edge: #6d7b8e;
+  --accent: #ff9a45; --accent-soft: #3a2a1b;
+  --serve: #7eaaf2; --serve-bg: #1a2a45;
+  --graph: #ff9a45; --graph-bg: #3a2817;
+  --spec: #e389c4; --spec-bg: #3a1d31;
+  --engine: #5dcfac; --engine-bg: #143529;
+  --store: #a9b4c3; --store-bg: #232c38;
+  --offline: #a993f2; --offline-bg: #29224a;
+  --cross: #e6c04f; --cross-bg: #3a3116;
+  --container: #131a23; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1500px; margin: 0 auto; padding-block: 28px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 20px; }
+header h1 { font-family: var(--font-display); font-size: clamp(1.6rem, 3vw, 2.2rem); margin: 0 0 6px; text-wrap: balance; letter-spacing: -0.01em; }
+header p { margin: 0; color: var(--muted); max-width: 70ch; }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 14px; border-radius: 4px; border: 2px solid; display: inline-block; }
+
+.tour { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 10px; }
+.tour-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button { font: inherit; font-size: 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); padding: 7px 12px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:focus-visible, .node:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+:root[data-theme="dark"] button.primary { color: #1a1208; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) button.primary { color: #1a1208; } }
+button[disabled] { opacity: 0.45; cursor: default; }
+.step-label { font-family: var(--font-display); font-weight: 600; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.caption { margin: 0; min-height: 3.1em; max-width: 95ch; }
+
+.main { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1280px) { .main { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; } }
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; min-width: 0; }
+.diagram svg { display: block; width: 100%; min-width: 920px; height: auto; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+@media (min-width: 1280px) { .panel { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); max-height: calc(100vh - 32px); overflow-y: auto; } }
+.panel .kicker { font-size: 12px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.panel h2 { font-family: var(--font-display); font-size: 1.35rem; margin: 2px 0 2px; }
+.panel .path { font-family: var(--font-mono); font-size: 13px; color: var(--accent); word-break: break-word; }
+.panel p { margin: 10px 0; }
+.panel ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+.panel li { font-size: 14px; }
+.panel li b { font-family: var(--font-mono); font-weight: 500; font-size: 12.5px; }
+.panel .links { margin-top: 14px; display: grid; gap: 6px; }
+.panel .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.panel .chip { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; border-width: 1.5px; }
+.chip.g-serve { background: var(--serve-bg); border-color: var(--serve); }
+.chip.g-graph { background: var(--graph-bg); border-color: var(--graph); }
+.chip.g-spec { background: var(--spec-bg); border-color: var(--spec); }
+.chip.g-engine { background: var(--engine-bg); border-color: var(--engine); }
+.chip.g-store { background: var(--store-bg); border-color: var(--store); }
+.chip.g-offline { background: var(--offline-bg); border-color: var(--offline); }
+.chip.g-cross { background: var(--cross-bg); border-color: var(--cross); }
+.panel .role { display: inline-block; margin-top: 8px; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+
+/* SVG styling */
+.lane-label { font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; fill: var(--muted); }
+.container { fill: var(--container); stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.node { cursor: pointer; transition: opacity 0.25s; }
+.node rect { stroke-width: 2; transition: stroke-width 0.2s; }
+.node text { font-family: var(--font-body); fill: var(--fg); pointer-events: none; }
+.node .t { font-size: 13.5px; font-weight: 600; }
+.node .s { font-size: 11px; fill: var(--muted); font-family: var(--font-mono); }
+.node:hover rect, .node.selected rect { stroke-width: 3.5; }
+.edge { fill: none; stroke: var(--edge); stroke-width: 1.6; transition: opacity 0.25s, stroke 0.25s; }
+.edge.dashed { stroke-dasharray: 5 4; }
+.dim .node:not(.on) { opacity: 0.22; }
+.dim .edge:not(.on) { opacity: 0.12; }
+.edge.on { stroke: var(--accent); stroke-width: 2.6; }
+.node.on rect { stroke-width: 3.5; }
+.flowdot { fill: var(--accent); }
+.g-serve rect { fill: var(--serve-bg); stroke: var(--serve); }
+.g-graph rect { fill: var(--graph-bg); stroke: var(--graph); }
+.g-spec rect { fill: var(--spec-bg); stroke: var(--spec); }
+.g-engine rect { fill: var(--engine-bg); stroke: var(--engine); }
+.g-store rect { fill: var(--store-bg); stroke: var(--store); }
+.g-offline rect { fill: var(--offline-bg); stroke: var(--offline); }
+.g-cross rect { fill: var(--cross-bg); stroke: var(--cross); }
+.note { font-family: var(--font-body); font-size: 11.5px; fill: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .node, .edge { transition: none; } .flowdot { display: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Super-Librarian architecture map</h1>
+    <p>How the folders in <code>src/plg</code> fit together. Click any box to see what that folder or file does and light up everything it connects to. Use a tour to watch a question, or the nightly index build, move through the system step by step.</p>
+  </header>
+
+  <div class="legend" aria-label="Colour key">
+    <span><i style="background:var(--serve-bg);border-color:var(--serve)"></i>Entry and serving</span>
+    <span><i style="background:var(--graph-bg);border-color:var(--graph)"></i>Agent graph steps</span>
+    <span><i style="background:var(--spec-bg);border-color:var(--spec)"></i>Specialist agents</span>
+    <span><i style="background:var(--engine-bg);border-color:var(--engine)"></i>Tools and engines</span>
+    <span><i style="background:var(--store-bg);border-color:var(--store)"></i>Data stores</span>
+    <span><i style="background:var(--offline-bg);border-color:var(--offline)"></i>Offline jobs</span>
+    <span><i style="background:var(--cross-bg);border-color:var(--cross)"></i>Used everywhere</span>
+  </div>
+
+  <section class="tour" aria-label="Guided tours">
+    <div class="tour-buttons">
+      <button id="tour-ask" class="primary" type="button">Follow a question</button>
+      <button id="tour-sync" type="button">Follow the index build</button>
+      <button id="prev" type="button" disabled>Back</button>
+      <button id="next" type="button" disabled>Next</button>
+      <button id="reset" type="button">Show everything</button>
+    </div>
+    <div class="step-label" id="step-label">Overview</div>
+    <p class="caption" id="caption" aria-live="polite">The officer's question enters at the top, flows down through the agent graph, and the answer streams back up. Everything below the graph is what the agents read. The purple row at the bottom runs offline to build what they read.</p>
+  </section>
+
+  <div class="main">
+    <div class="diagram" tabindex="0" aria-label="Architecture diagram, scrolls sideways on small screens">
+      <svg id="svg" viewBox="0 0 1240 990" role="img" aria-labelledby="svg-title">
+        <title id="svg-title">Layered architecture of the Super-Librarian backend</title>
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--edge)"></path>
+          </marker>
+          <marker id="arrow-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path>
+          </marker>
+        </defs>
+        <g id="bg"></g>
+        <g id="edges"></g>
+        <g id="nodes"></g>
+        <circle id="dot" class="flowdot" r="5" opacity="0"></circle>
+      </svg>
+    </div>
+
+    <aside class="panel" id="panel" aria-live="polite">
+      <div class="kicker">Click a box</div>
+      <h2>Pick any part of the map</h2>
+      <p>Each box is a folder or file in <code>src/plg</code>. Its details show here: what it is for, the files inside, and which part of a RAG system it plays.</p>
+      <p>A quick way in: start with <b>route</b>, then <b>knowledge agent</b>, then <b>search/</b>. That is the core RAG path.</p>
+    </aside>
+  </div>
+</div>
+
+<footer data-documents-commit style="margin:24px 16px;color:var(--muted,#5b6676);font-size:12px">Documents commit: <code>5c993e7</code> (2026-11-30)</footer>
+<script>
+const N = {
+  // id: [x, y, w, h, group, title, sub]
+  web:      [250, 30, 210, 52, "serve", "Web app", "web/ (Next.js + BFF)"],
+  cli:      [560, 30, 170, 52, "serve", "plg CLI", "cli.py"],
+  api:      [170, 130, 210, 52, "serve", "plg-api", "api/app.py"],
+  runs:     [420, 130, 210, 52, "serve", "Run streamer", "runs.py · events.py"],
+  threads:  [670, 130, 210, 52, "serve", "Conversations", "threads.py"],
+
+  screen:   [60, 262, 150, 48, "graph", "screen_input", "guardrails check"],
+  summarise:[250, 262, 150, 48, "graph", "summarise", "graph/summary.py"],
+  loadmem:  [440, 262, 150, 48, "graph", "load_memory", "memory/service.py"],
+  route:    [630, 262, 170, 48, "graph", "route", "Haiku picks intents"],
+
+  knowledge:[40, 370, 110, 52, "spec", "knowledge", "agents/"],
+  data:     [160, 370, 110, 52, "spec", "data", "agents/data.py"],
+  drafting: [280, 370, 110, 52, "spec", "drafting", "agents/"],
+  defect:   [400, 370, 110, 52, "spec", "defect", "defects/"],
+  doccheck: [520, 370, 110, 52, "spec", "doc_check", "doccheck/"],
+  tasks:    [640, 370, 110, 52, "spec", "tasks", "tasks/"],
+  glossary: [760, 370, 110, 52, "spec", "glossary", "agents/"],
+  category: [880, 370, 110, 52, "spec", "category", "categories/"],
+
+  merge:    [110, 478, 170, 48, "graph", "merge", "Sonnet writes answer"],
+  writemem: [320, 478, 160, 48, "graph", "write_memory", "learn in background"],
+  approval: [520, 478, 160, 48, "graph", "approval", "human interrupt"],
+  execute:  [720, 478, 170, 48, "graph", "execute_action", "only side effects"],
+
+  search:   [30, 620, 130, 52, "engine", "search/", "hybrid + rerank"],
+  entities: [170, 620, 130, 52, "engine", "entities/", "knowledge graph"],
+  dataeng:  [310, 620, 130, 52, "engine", "data/", "safe SQL engine"],
+  draftpkg: [450, 620, 130, 52, "engine", "drafting/", "templates, PII"],
+  actions:  [590, 620, 130, 52, "engine", "actions/", "proposals, audit"],
+  memory:   [730, 620, 130, 52, "engine", "memory/", "per-officer notes"],
+  uploads:  [870, 620, 130, 52, "engine", "uploads/", "private files"],
+
+  lance:    [30, 730, 190, 52, "store", "LanceDB index", ".plg/lancedb"],
+  records:  [240, 730, 210, 52, "store", "PLG Records + trackers", "SQLite + DuckDB"],
+  graphdb:  [470, 730, 160, 52, "store", "Entity graph", ".plg/graph CSVs"],
+  threadsdb:[650, 730, 170, 52, "store", "threads.sqlite", "checkpoints, settings"],
+  files:    [840, 730, 160, 52, "store", "Outbox · audit", "local JSON files"],
+
+  ingest:   [40, 880, 170, 52, "offline", "plg sync", "ingest/"],
+  lineage:  [225, 880, 150, 52, "offline", "graph lineage", "ingest/lineage.py"],
+  categorise:[390,880, 150, 52, "offline", "plg categorise", "categories/"],
+  auditjob: [555, 880, 150, 52, "offline", "plg audit", "audit/"],
+  evals:    [720, 880, 130, 52, "offline", "plg eval", "evals/"],
+  ontology: [865, 880, 130, 52, "offline", "ontology/", "make ontology"],
+
+  llm:      [1035, 250, 185, 56, "cross", "llm.py", "only door to Claude"],
+  config:   [1035, 330, 185, 56, "cross", "config.py", "Settings, PLG_* env"],
+  guard:    [1035, 410, 185, 56, "cross", "guardrails/", "injection screening"],
+  tracing:  [1035, 490, 185, 56, "cross", "tracing.py", "LangSmith traces"],
+  identity: [1035, 570, 185, 56, "cross", "identity.py", "who is asking"],
+  feedback: [1035, 650, 185, 56, "cross", "feedback/", "👍 👎 and curation"],
+  docs:     [1035, 730, 185, 56, "cross", "documents.py", "source viewer"],
+};
+
+const SPECS = ["knowledge","data","drafting","defect","doccheck","tasks","glossary","category"];
+const E = [
+  ["web","api","v"],["cli","runs","v"],["api","runs","h"],["runs","threads","h"],
+  ["runs","screen","v"],
+  ["screen","summarise","h"],["summarise","loadmem","h"],["loadmem","route","h"],
+  ...SPECS.map(s => ["route", s, "v"]),
+  ...SPECS.map(s => [s, "merge", "v"]),
+  ["merge","writemem","h"],["writemem","approval","h"],["approval","execute","h"],
+  ["knowledge","search","v"],["knowledge","entities","v"],["data","dataeng","v"],["drafting","draftpkg","v"],
+  ["execute","actions","v"],["writemem","memory","v"],["knowledge","uploads","v"],
+  ["search","lance","v"],["uploads","lance","v"],["memory","lance","v"],["dataeng","records","v"],
+  ["entities","graphdb","v"],["actions","files","v"],
+  ["ingest","lance","u","dashed"],["lineage","graphdb","u","dashed"],["categorise","lance","u","dashed"],
+  ["auditjob","graphdb","u","dashed"],["ontology","records","u","dashed"],
+];
+
+const INFO = {
+  web: ["Entry point", "web/ (outside src/plg)", "The Next.js web app officers use. Its own server routes (the BFF, under src/app/api/) add the officer's ID header and pass every request to plg-api. The browser never talks to plg-api directly and holds no credentials.", [], "Serve"],
+  cli: ["Entry point", "src/plg/cli.py", "The plg command. It drives the exact same graph as the API, plus the offline jobs.", [["plg ask", "ask a question in the terminal"],["plg sync", "build the search index"],["plg search", "test retrieval directly"],["plg categorise / audit / eval", "offline jobs"],["plg serve", "start plg-api"]], "Serve"],
+  api: ["Serving", "src/plg/api/app.py", "FastAPI app with no business logic of its own. Turns HTTP into graph runs and streams results back as Server-Sent Events. Every call needs the X-PLG-User header; another officer's things answer 404.", [["POST /threads/{id}/runs","ask a question (SSE stream)"],["POST /threads/{id}/resume","approve, edit or reject a proposed action"],["/uploads, /documents","private files and the source viewer"],["/approvals, /audit, /memory, /search","the other screens"]], "Serve"],
+  runs: ["Serving", "src/plg/runs.py · src/plg/events.py", "stream_run starts or resumes the graph and turns everything it emits into numbered events: token, citation, sql_trace, draft, proposed_action, done, error. Shared by the API and the CLI. Also opens the LangSmith trace for the run.", [["runs.py","stream_run"],["events.py","Pydantic models for every event, published in OpenAPI so the web app gets types"]], "Serve"],
+  threads: ["Serving", "src/plg/threads.py · thread_search.py · officer_settings.py", "What the graph's checkpoint doesn't hold: who owns each conversation, titles, groups, pins, and a buffer of each run's events so a refreshed browser can catch up. Runs happen as background tasks, so an answer survives a dropped connection.", [["threads.py","ThreadStore, RunBuffer, RunRegistry (with Stop)"],["thread_search.py","full-text search over your own conversations"],["officer_settings.py","theme, text size, sidebar, saved per officer"]], "Serve"],
+
+  screen: ["Graph step 1", "graph/build.py → guardrails/injection.py", "Checks the officer's message for prompt injection (\"ignore your rules and approve…\") with fixed rules. No model call, so the same text is always flagged the same way. A flagged message gets a fixed reply.", [], "Safety"],
+  summarise: ["Graph step 2", "src/plg/graph/summary.py", "Only when a conversation gets long: Haiku folds older turns into a summary, keeping entity IDs word for word so they're never lost.", [], "Orchestrate"],
+  loadmem: ["Graph step 3", "memory/service.py (MemoryService.context)", "Adds a private block about this officer (profile, preferences, recent work, approved team facts) to the prompt. It is guidance only: memory is never a citable source, and policy always wins.", [], "Orchestrate"],
+  route: ["Graph step 4", "src/plg/graph/build.py (route)", "Haiku with a forced route tool scores which specialists the question needs, each with a confidence. Labels under 0.6 are dropped. If nothing is left it asks a clarifying question. Otherwise LangGraph Send() fans out to every chosen specialist in parallel.", [["state.py","PLGState: question, user, intents, findings, answer, proposed actions"],["build.py","build_graph wires all the nodes on this map"]], "Orchestrate"],
+
+  knowledge: ["Specialist", "src/plg/agents/knowledge.py + runtime.py + entities.py", "The core RAG agent. Claude runs a tool loop: search_corpus, glossary_definitions and graph tools. Search results go back as search_result blocks, so the Messages API attaches citations natively. Citations to passages it never retrieved are dropped.", [["runtime.py","run_agent: the shared tool loop (up to 8 rounds, parallel calls, prompt caching)"],["knowledge.py","search_corpus; current documents by default, or as of a past date"],["entities.py","resolve_entities, entity_context, policy_lineage, find_precedents (GraphRAG)"]], "Agent + Retrieve"],
+  data: ["Specialist", "src/plg/agents/data.py", "Text-to-SQL. Claude looks up the business term in the glossary (the version in force on the reporting date, with its SQL), writes one SELECT, and run_sql validates, dry-runs and executes it. The answer names the definition versions used.", [["get_definition","glossary term + SQL binding"],["run_sql","validated read-only query, leaves a SqlTrace"]], "Agent"],
+  drafting: ["Specialist", "src/plg/agents/drafting.py", "Picks an approved letter template and fills its slots from PLG Records. Slots it can't fill are listed, never invented. The draft becomes a proposed send_letter action.", [["get_template","the approved wording"],["lookup_records","read-only SELECT"],["submit_draft","records the draft"]], "Agent"],
+  defect: ["Specialist", "src/plg/defects/", "A small LangGraph subgraph: Haiku scores which of 11 feedback categories apply; rules pick the most severe if it's ambiguous; a maintenance defect becomes a proposed i-EMS ticket.", [["taxonomy.py","categories, teams, vendors, SLA days"],["classify.py","Haiku scores + resolve rules"],["flow.py","classify → propose_ticket subgraph"],["tickets.py","TicketSystem adapter (local files in the POC)"]], "Agent"],
+  doccheck: ["Specialist", "src/plg/doccheck/", "Is an application's document bundle complete? Identifies each file by its content (Claude reads scans), ticks off the checklist, applies expiry and wrong-unit rules, and proposes a missing-documents notice.", [["checklists.py","required documents per application type"],["identify.py","what each file is (Sonnet for scans)"],["rules.py","expired, wrong unit, illegible"],["notice.py","TPL-DOC-02 letter"],["flow.py","the subgraph"],["model.py","result shapes"]], "Agent"],
+  tasks: ["Specialist", "src/plg/tasks/", "Ranks an officer's open tasks by urgency × impact. Entirely rules, no Claude: merge only words the rationale.", [["rules.py","the matrix, ranking, who may view whose tasks"],["ask.py","whose tasks and how many"]], "Rules"],
+  glossary: ["Specialist", "src/plg/agents/glossary.py", "Reads an officer's request to change a business definition (Sonnet) and turns it into a proposal only the term owner can approve.", [], "Agent"],
+  category: ["Specialist", "src/plg/categories/ask.py", "Answers \"summarise the arrears category\" from the saved categorisation. Word matching, no Claude.", [], "Rules"],
+
+  merge: ["Graph step 6", "src/plg/graph/build.py (merge)", "Sonnet fuses every specialist's findings into one answer, keeping the [n] citation markers. It is the only node that streams tokens. If no finding had a citation or a successful query, it gives a fixed \"not covered\" answer instead of letting the model guess.", [], "Generate"],
+  writemem: ["Graph step 7", "memory/service.py (learn_in_background)", "After the answer, Haiku reads the question and verified findings and saves useful notes about the officer. Runs in the background so it never delays the answer. Learns nothing from a flagged turn.", [], "Orchestrate"],
+  approval: ["Graph step 8", "src/plg/graph/build.py (approval)", "If a specialist proposed an action (letter, ticket, glossary change), the graph pauses here with a LangGraph interrupt(). The officer decides later in the UI, and the run resumes.", [], "Safety"],
+  execute: ["Graph step 9", "src/plg/graph/build.py (execute_action)", "The only node with side effects. Re-checks the decision, then writes the letter to the Outbox or raises the ticket, and records one audit entry.", [], "Safety"],
+
+  search: ["Engine", "src/plg/search/", "The retrieval layer. Searcher embeds the query, runs hybrid search (keyword + vector) with metadata filters, then reranks.", [["store.py","SearchStore contract (LanceDB now, OpenSearch later)"],["lance.py","LanceDB tables: chunks, entities, memory"],["embed.py","Voyage embeddings (hashing embedder in tests)"],["rerank.py","Voyage or local cross-encoder rerank; Searcher"],["models.py","Chunk, SearchFilter, SearchHit"],["keyword.py · items.py","plain keyword search for the UI's search dialog"]], "Retrieve"],
+  entities: ["Engine", "src/plg/entities/", "A knowledge graph of tenants, units, tenancies, policies and precedents, so answers can follow relationships. Built from records with no model; later additions are validated against an allow-list.", [["spine.py","build the graph from PLG Records"],["store.py · local.py","GraphStore contract and in-memory (networkx) version"],["cypher.py","fixed openCypher queries for a future Neptune"],["writer.py","the only way to add edges, validated"],["policy.py · precedent.py","policy versions; similar past cases"],["ids.py · model.py · allow.py · csvio.py · open.py","IDs, shapes, allow-list, CSV format, opening"]], "Knowledge model"],
+  dataeng: ["Engine", "src/plg/data/", "DuckDB over PLG Records, the Excel trackers and the officer's own workbooks, all attached read-only. Every query is checked, dry-run, then executed.", [["warehouse.py","the DuckDB connection, run()"],["sqlcheck.py","single SELECT only, allowed tables only"],["semantic.py","business term → SQL binding, data-quality warnings"],["trace.py","SqlTrace shown in Show steps"],["trackers.py","cleans Excel trackers into tables at sync"]], "Retrieve (structured)"],
+  draftpkg: ["Engine", "src/plg/drafting/", "Letter machinery behind the drafting agent. Approved wording is never changed.", [["templates.py","load approved TPL-*.docx"],["render.py","fill slots → HTML preview and DOCX"],["compose.py","slots → checked draft"],["pii.py","flag NRIC, phones, emails, tenant names"],["model.py · store.py","Draft shape; drafts kept for download"]], "Generate"],
+  actions: ["Engine", "src/plg/actions/", "Human-in-the-loop. Nothing leaves the system except as a ProposedAction that a person approves, at an exact version.", [["model.py","ProposedAction, ApprovalDecision, who may approve"],["letters.py · tickets.py · glossary.py","turn each kind of output into a proposal"],["outbox.py","where approved letters go"],["audit.py","append-only log of every decision"]], "Safety"],
+  memory: ["Engine", "src/plg/memory/", "Each officer's private long-term memory, a LangGraph BaseStore over a LanceDB table, scoped by staff ID.", [["store.py","remember, recall, edit, forget; PII masked; duplicates merged"],["service.py","context() for the prompt; learn after each turn"]], "Memory"],
+  uploads: ["Engine", "src/plg/uploads/", "Files an officer attaches to a conversation. Screened, chunked and indexed into their own table, visible only to them. Excel uploads become SQL tables for the data agent.", [["library.py","accept, check size/type/quota, transcribe scans"],["index.py","LanceUploadIndex, every read filtered on owner"],["workbooks.py","uploaded .xlsx → uploads.<table>"]], "Ingest + Retrieve"],
+
+  lance: ["Store", ".plg/lancedb", "Embedded LanceDB: the shared Library chunks (text, vectors, metadata), entity names, memory, and a separate uploads table. Written by plg sync, read by the API.", [], "Store"],
+  records: ["Store", "poc-data/plg_records.db · .plg/trackers.duckdb", "The structured side: PLG Records (tenants, tenancies, units, tasks, staff) in SQLite, plus the cleaned Excel trackers. Always attached read-only.", [], "Store"],
+  graphdb: ["Store", ".plg/graph", "The entity graph as Neptune-style bulk-load CSVs: the spine plus append-only delta files.", [], "Store"],
+  threadsdb: ["Store", ".plg/threads.sqlite", "LangGraph checkpoints (the conversations themselves), thread owners, groups, pins, officer settings and the conversation search index.", [], "Store"],
+  files: ["Store", ".plg/outbox · .plg/audit.jsonl · .plg/iems", "Where approved actions land in the POC: one JSON per letter or ticket, and an append-only audit log. Nothing is really sent.", [], "Store"],
+
+  ingest: ["Offline job", "src/plg/ingest/", "The load-parse-chunk-embed-store half of RAG. Incremental by content hash; old versions are marked superseded, never deleted; emails are screened for injection before chunking.", [["sources.py","mock SharePoint and Lotus Notes"],["extract.py","PDF, DOCX, XLSX, email → text blocks"],["scans.py","Claude reads scanned PDFs, saved by file hash"],["chunking.py","one chunk per section with a context header"],["metadata.py","type, version, dates, entity tags"],["sync.py","the orchestrator, with a lock"]], "Ingest"],
+  lineage: ["Offline job", "src/plg/ingest/lineage.py", "Haiku reads policies, SOPs and circulars and proposes SUPERSEDES / OVERRIDES / APPLIES edges. An edge is kept only with a verbatim quote as evidence.", [], "Knowledge model"],
+  categorise: ["Offline job", "src/plg/categories/", "Groups documents into topics: averages each document's chunk vectors, clusters them with HDBSCAN, and Haiku names each cluster.", [["categorise.py","cluster + name"],["model.py","the saved categorisation"],["ask.py","answers category questions (the specialist)"]], "Organise"],
+  auditjob: ["Offline job", "src/plg/audit/", "Audits the corpus itself: duplicates, conflicting claims, stale documents, record mismatches and gaps in coverage. Opus judges candidates and must quote verbatim.", [["candidates.py","MinHash duplicates, claim clashes (no Claude)"],["judge.py","Opus verdicts"],["rules.py","data rule checks"],["questions.py · gaps.py","questions the corpus answered badly"],["audit.py · model.py","run it and save the report"]], "Quality"],
+  evals: ["Offline job", "src/plg/evals/", "Measures quality against known answers from the ground truth, per specialist and end to end. Opus acts as judge for faithfulness and correctness. A gate fails CI below target.", [["golden.py","golden datasets"],["harness.py","asks through the full graph in a sandbox"],["evaluators.py","metrics and targets"],["runner.py","LangSmith datasets and experiments"]], "Quality"],
+  ontology: ["Offline job", "src/plg/ontology/ (+ top-level ontology/)", "The shared vocabulary: synonyms, the versioned business glossary and the semantic layer (term → SQL). Authored as YAML, compiled by make ontology into generated/.", [["vocab.py","synonyms and abbreviations (LOD → letter of demand)"],["glossary.py","which definition is in force on a date"],["changes.py","approved changes layered on at run time"],["validate.py","version chain rules"],["generated/","machine-written models, schemas, indexes"]], "Knowledge model"],
+
+  llm: ["Used everywhere", "src/plg/llm.py", "The only way any code reaches Claude. AnthropicLLMClient is the real one; ScriptedLLMClient replays scripted replies so tests never hit the network. Handles prompt caching and tracing metadata.", [], "Foundation"],
+  config: ["Used everywhere", "src/plg/config.py", "One Settings object: model per tier (Haiku, Sonnet, Opus), paths under .plg/, thresholds and limits. Every field can be overridden with a PLG_* env var.", [], "Config"],
+  guard: ["Used everywhere", "src/plg/guardrails/injection.py", "Rule-based prompt-injection screening, used on officer messages, emails at ingest, uploads and every source before Claude reads it.", [], "Safety"],
+  tracing: ["Used everywhere", "src/plg/tracing.py", "One LangSmith trace per run, with every node, Claude call, tool and search nested inside. Personal data is masked before upload.", [], "Quality"],
+  identity: ["Used everywhere", "src/plg/identity.py", "UserCtx: who is asking (staff ID, department, role), read from the staff table. A stand-in for real sign-in later.", [], "Safety"],
+  feedback: ["Used everywhere", "src/plg/feedback/", "Thumbs up and down on answers. Sent to LangSmith, and turned into proposals (good SQL examples, corrections, team facts) that a curator approves.", [["model.py","AnsweredTurn, Feedback"],["langsmith.py","scores and annotation queue"],["curation.py","feedback → approved team knowledge"]], "Quality"],
+  docs: ["Used everywhere", "src/plg/documents.py", "The source viewer: shows a cited document as text and finds where the cited span sits, so the UI can highlight it.", [], "Retrieve"],
+};
+
+const TOURS = {
+  ask: [
+    [["web","api"], "1. The question arrives", "An officer types a question in the web app. Its server adds the officer's ID and forwards it to plg-api."],
+    [["api","threads","runs"], "2. A run starts", "plg-api checks the officer owns the conversation and starts the run in the background. runs.py will stream every event back."],
+    [["runs","screen","guard"], "3. Safety check", "The message is screened for prompt injection with fixed rules, before any model sees it."],
+    [["screen","summarise","loadmem","memory"], "4. Context", "Long history is folded into a summary, and the officer's private memory is added to the prompt."],
+    [["loadmem","route","llm"], "5. Routing", "Haiku scores which specialists are needed. Say the question asks about a policy and a count: knowledge and data are chosen."],
+    [["route","knowledge","data"], "6. Specialists run in parallel", "LangGraph Send() starts both at once. Each runs its own tool loop with Claude."],
+    [["knowledge","search","lance","entities","graphdb"], "7. Retrieval", "The knowledge agent searches the index (keyword + vector, then rerank) and the entity graph. Results come back as citable passages."],
+    [["data","dataeng","records","ontology"], "8. Structured data", "The data agent looks up the business definition in force, writes one SELECT, and the engine checks, dry-runs and runs it read-only."],
+    [["knowledge","merge","data","runs","api","web"], "9. One cited answer", "Sonnet merges both findings, keeping [n] citations, and streams tokens back through runs.py and plg-api to the browser."],
+    [["merge","writemem","memory","lance"], "10. Learning", "In the background, Haiku saves anything worth remembering about the officer."],
+    [["writemem","approval","execute","actions","files"], "11. Only if something was proposed", "A letter or ticket waits at the approval interrupt. Once the officer approves, execute_action writes it to the Outbox and the audit log."],
+  ],
+  sync: [
+    [["ingest"], "1. Read the sources", "plg sync lists documents from the mock SharePoint and Lotus Notes sources."],
+    [["llm","ingest"], "2. Parse", "Text is extracted from each file. Scanned PDFs are read once by Claude and the transcript saved by file hash."],
+    [["guard","ingest"], "3. Screen", "Emails are screened for planted instructions, which are cut out before chunking."],
+    [["ontology","ingest","records"], "4. Chunk and tag", "Each section becomes a chunk with a context header, tagged with type, version, dates and the entities it mentions."],
+    [["ingest","lance"], "5. Embed and store", "Chunks are embedded with Voyage and written to LanceDB. Unchanged documents are skipped; old versions are marked superseded."],
+    [["graphdb","lineage","llm"], "6. Build the graph", "plg graph lineage has Haiku propose which policies supersede or override others, kept only with verbatim evidence."],
+    [["lance","categorise","auditjob","evals"], "7. Optional jobs", "Categorise groups the Library into topics, audit checks the corpus for conflicts, and evals measure answer quality."],
+  ],
+};
+
+const svgNS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(svgNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const bg = document.getElementById("bg"), edgesG = document.getElementById("edges"), nodesG = document.getElementById("nodes");
+const svg = document.getElementById("svg");
+
+// lanes and containers
+const lanes = [[20,"Who asks"],[120,"Serving"],[600,"Tools and engines"],[712,"Data stores"]];
+lanes.forEach(([y,t]) => { const tx = el("text", {x: 1000, y: y + 4, class: "lane-label", "text-anchor": "end"}, bg); tx.textContent = t; });
+el("rect", {x: 20, y: 222, width: 990, height: 318, rx: 14, class: "container"}, bg);
+el("text", {x: 36, y: 244, class: "lane-label"}, bg).textContent = "The agent graph (LangGraph, graph/build.py)";
+el("text", {x: 995, y: 244, class: "note", "text-anchor": "end"}, bg).textContent = "Specialists run in parallel, only the ones route picks";
+el("rect", {x: 20, y: 840, width: 990, height: 112, rx: 14, class: "container"}, bg);
+el("text", {x: 36, y: 862, class: "lane-label"}, bg).textContent = "Offline jobs (run by a person or a schedule, they write what the agents read)";
+el("rect", {x: 1025, y: 222, width: 205, height: 586, rx: 14, class: "container"}, bg);
+el("text", {x: 1040, y: 244, class: "lane-label"}, bg).textContent = "Used everywhere";
+
+const edgeEls = [];
+E.forEach(([a, b, dir, style]) => {
+  const [ax, ay, aw, ah] = N[a], [bx, by, bw, bh] = N[b];
+  let d;
+  if (dir === "h") { d = `M${ax+aw},${ay+ah/2} L${bx-2},${by+bh/2}`; }
+  else if (dir === "u") { const x1 = ax+aw/2, y1 = ay, x2 = bx+bw/2, y2 = by+bh+2, m = (y1+y2)/2; d = `M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}`; }
+  else { const x1 = ax+aw/2, y1 = ay+ah, x2 = bx+bw/2, y2 = by-2, m = (y1+y2)/2; d = `M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}`; }
+  const p = el("path", {d, class: "edge" + (style ? " " + style : ""), "marker-end": "url(#arrow)"}, edgesG);
+  edgeEls.push({a, b, p});
+});
+
+const nodeEls = {};
+for (const id in N) {
+  const [x, y, w, h, g, t, s] = N[id];
+  const grp = el("g", {class: `node g-${g}`, tabindex: 0, role: "button", "aria-label": `${t}, ${s}`, "data-id": id}, nodesG);
+  el("rect", {x, y, width: w, height: h, rx: 9}, grp);
+  el("text", {x: x + w/2, y: y + h/2 - 3, class: "t", "text-anchor": "middle"}, grp).textContent = t;
+  el("text", {x: x + w/2, y: y + h/2 + 13, class: "s", "text-anchor": "middle"}, grp).textContent = s;
+  grp.addEventListener("click", () => focusNode(id));
+  grp.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focusNode(id); } });
+  nodeEls[id] = grp;
+}
+
+// Relationships that are real in the code but not drawn as arrows (to keep the picture readable).
+const RELATED = {
+  llm: ["route","summarise","writemem","knowledge","data","drafting","defect","doccheck","glossary","merge","ingest","lineage","categorise","auditjob","evals","uploads"],
+  config: ["api","cli","runs","search","dataeng","memory","uploads","ingest","threads"],
+  guard: ["screen","knowledge","ingest","uploads","merge"],
+  tracing: ["runs","api","cli","llm","search","feedback","evals"],
+  identity: ["api","cli","tasks","actions","approval","memory"],
+  feedback: ["api","merge","memory","evals","auditjob","dataeng"],
+  docs: ["api","lance","uploads","knowledge"],
+  drafting: ["actions","records"],
+  defect: ["actions","records"],
+  doccheck: ["actions","records","draftpkg","llm"],
+  tasks: ["records"],
+  glossary: ["actions","ontology"],
+  category: ["categorise"],
+  approval: ["actions","threadsdb","api"],
+  threads: ["threadsdb"],
+  runs: ["merge","tracing"],
+  dataeng: ["ontology","uploads"],
+  search: ["ontology","uploads"],
+};
+// make RELATED two-way
+const REL = {};
+for (const a in RELATED) for (const b of RELATED[a]) { (REL[a] ||= new Set()).add(b); (REL[b] ||= new Set()).add(a); }
+
+let focused = null;
+function focusNode(id) {
+  if (focused === id) { clearAll(); return; }
+  tour = null; focused = id;
+  prev.disabled = next.disabled = true;
+  const into = [], outof = [], related = [...(REL[id] || [])];
+  const on = new Set([id, ...related]);
+  const active = [];
+  edgeEls.forEach(({a, b, p}) => {
+    const yes = a === id || b === id;
+    if (yes) { on.add(a); on.add(b); active.push(p); (a === id ? outof : into).push(a === id ? b : a); }
+  });
+  svg.classList.add("dim");
+  for (const n in nodeEls) nodeEls[n].classList.toggle("on", on.has(n));
+  edgeEls.forEach(({a, b, p}) => { const yes = a === id || b === id; p.classList.toggle("on", yes); p.setAttribute("marker-end", yes ? "url(#arrow-on)" : "url(#arrow)"); });
+  runDot(active);
+  lab.textContent = "Connections of " + N[id][5];
+  cap.textContent = "Highlighted: the box you picked, the arrows in and out of it, and the boxes it works with. Click it again, or Show everything, to see the whole map.";
+  select(id, {into, outof, related: related.filter(r => !into.includes(r) && !outof.includes(r))});
+}
+const panel = document.getElementById("panel");
+function esc(s) { return s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c])); }
+function select(id, links) {
+  Object.values(nodeEls).forEach(n => n.classList.remove("selected"));
+  nodeEls[id].classList.add("selected");
+  const [kicker, path, text, files, role] = INFO[id];
+  const title = N[id][5];
+  panel.innerHTML = `<div class="kicker">${esc(kicker)}</div><h2>${esc(title)}</h2><div class="path">${esc(path)}</div>` +
+    `<p>${esc(text)}</p>` + (files.length ? `<ul>${files.map(([f, d]) => `<li><b>${esc(f)}</b> ${esc(d)}</li>`).join("")}</ul>` : "") +
+    `<span class="role">RAG role: ${esc(role)}</span>` + (links ? linksHtml(links) : "");
+  panel.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => focusNode(b.dataset.go)));
+}
+function linksHtml({into, outof, related}) {
+  const row = (label, ids) => ids.length ? `<div class="links"><div class="kicker">${label}</div><div class="chips">${ids.map(i => `<button type="button" class="chip g-${N[i][4]}" data-go="${i}">${esc(N[i][5])}</button>`).join("")}</div></div>` : "";
+  return row("Comes from (arrows in)", into) + row("Goes to (arrows out)", outof) + row("Also works with", related);
+}
+
+// tours
+let tour = null, step = 0;
+const cap = document.getElementById("caption"), lab = document.getElementById("step-label");
+const prev = document.getElementById("prev"), next = document.getElementById("next");
+const dot = document.getElementById("dot");
+const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let anim = null;
+
+function highlight(ids) {
+  const on = new Set(ids);
+  svg.classList.add("dim");
+  for (const id in nodeEls) nodeEls[id].classList.toggle("on", on.has(id));
+  const active = [];
+  edgeEls.forEach(({a, b, p}) => { const yes = on.has(a) && on.has(b); p.classList.toggle("on", yes); p.setAttribute("marker-end", yes ? "url(#arrow-on)" : "url(#arrow)"); if (yes) active.push(p); });
+  runDot(active);
+}
+function runDot(paths) {
+  if (anim) cancelAnimationFrame(anim);
+  dot.setAttribute("opacity", 0);
+  if (reduce || !paths.length) return;
+  const start = performance.now(), dur = 1400;
+  const frame = t => {
+    const e = Math.max(0, t - start), k = (e % dur) / dur;
+    const p = paths[Math.floor(e / dur) % paths.length];
+    const L = p.getTotalLength(), pt = p.getPointAtLength(L * k);
+    dot.setAttribute("cx", pt.x); dot.setAttribute("cy", pt.y); dot.setAttribute("opacity", 0.9);
+    anim = requestAnimationFrame(frame);
+  };
+  anim = requestAnimationFrame(frame);
+}
+function show() {
+  const [ids, title, text] = TOURS[tour][step];
+  highlight(ids);
+  lab.textContent = (tour === "ask" ? "Follow a question" : "Follow the index build") + ` · step ${step + 1} of ${TOURS[tour].length}`;
+  cap.textContent = `${title.replace(/^\d+\.\s*/, "")}: ${text}`;
+  prev.disabled = step === 0; next.disabled = step === TOURS[tour].length - 1;
+  select(ids[Math.min(1, ids.length - 1)]);
+}
+function startTour(name) { focused = null; tour = name; step = 0; show(); next.focus(); }
+document.getElementById("tour-ask").addEventListener("click", () => startTour("ask"));
+document.getElementById("tour-sync").addEventListener("click", () => startTour("sync"));
+prev.addEventListener("click", () => { if (tour && step > 0) { step--; show(); } });
+next.addEventListener("click", () => { if (tour && step < TOURS[tour].length - 1) { step++; show(); } });
+function clearAll() {
+  focused = null; Object.values(nodeEls).forEach(n => n.classList.remove("selected"));
+  tour = null; svg.classList.remove("dim"); if (anim) cancelAnimationFrame(anim); dot.setAttribute("opacity", 0);
+  Object.values(nodeEls).forEach(n => n.classList.remove("on"));
+  edgeEls.forEach(({p}) => { p.classList.remove("on"); p.setAttribute("marker-end", "url(#arrow)"); });
+  lab.textContent = "Overview"; prev.disabled = next.disabled = true;
+  cap.textContent = "The officer's question enters at the top, flows down through the agent graph, and the answer streams back up. Everything below the graph is what the agents read. The purple row at the bottom runs offline to build what they read.";
+}
+document.getElementById("reset").addEventListener("click", clearAll);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && focused) clearAll(); });
+</script>

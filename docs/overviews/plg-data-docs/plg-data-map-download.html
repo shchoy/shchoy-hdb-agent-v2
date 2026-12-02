@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PLG Data Sources Map</title>
+<meta name="documents-commit" content="5c993e7">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: part 1 = the .plg folder as cards grouped by how replaceable they are; part 2 = a left-to-right flow
+   (poc-data sources → offline jobs → derived stores → plg-api at runtime → stores people fill), with a detail panel and tours */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --fg: #17202b; --muted: #5b6676; --line: #c9d0da; --edge: #8a95a5;
+  --accent: #d9670f; --accent-soft: #fde9d6;
+  --source: #2f6fd0; --source-bg: #e5eefc;
+  --job: #6b4fc8; --job-bg: #ece7fb;
+  --derived: #1f8a70; --derived-bg: #dcf2ea;
+  --runtime: #d9670f; --runtime-bg: #fdeedd;
+  --precious: #c0364a; --precious-bg: #fbe3e6;
+  --cache: #5e6a7b; --cache-bg: #e9ecf1;
+  --mixed: #a07a00; --mixed-bg: #fbf1cf;
+  --container: #fbfbfc;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f141b; --surface: #17202b; --fg: #e6ebf2; --muted: #9aa6b6; --line: #2d3a4a; --edge: #6d7b8e;
+  --accent: #ff9a45; --accent-soft: #3a2a1b;
+  --source: #7eaaf2; --source-bg: #1a2a45;
+  --job: #a993f2; --job-bg: #29224a;
+  --derived: #5dcfac; --derived-bg: #143529;
+  --runtime: #ff9a45; --runtime-bg: #3a2817;
+  --precious: #f08494; --precious-bg: #3d1b22;
+  --cache: #a9b4c3; --cache-bg: #232c38;
+  --mixed: #e6c04f; --mixed-bg: #3a3116;
+  --container: #131a23; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f141b; --surface: #17202b; --fg: #e6ebf2; --muted: #9aa6b6; --line: #2d3a4a; --edge: #6d7b8e;
+  --accent: #ff9a45; --accent-soft: #3a2a1b;
+  --source: #7eaaf2; --source-bg: #1a2a45;
+  --job: #a993f2; --job-bg: #29224a;
+  --derived: #5dcfac; --derived-bg: #143529;
+  --runtime: #ff9a45; --runtime-bg: #3a2817;
+  --precious: #f08494; --precious-bg: #3d1b22;
+  --cache: #a9b4c3; --cache-bg: #232c38;
+  --mixed: #e6c04f; --mixed-bg: #3a3116;
+  --container: #131a23; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1500px; margin: 0 auto; padding-block: 28px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 28px; }
+header h1 { font-family: var(--font-display); font-size: clamp(1.6rem, 3vw, 2.2rem); margin: 0 0 6px; text-wrap: balance; letter-spacing: -0.01em; }
+header p { margin: 0; color: var(--muted); max-width: 75ch; }
+h2.part { font-family: var(--font-display); font-size: 1.35rem; margin: 0 0 4px; text-wrap: balance; }
+.part-intro { margin: 0 0 14px; color: var(--muted); max-width: 80ch; }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+section.block { display: grid; gap: 4px; min-width: 0; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 14px; border-radius: 4px; border: 2px solid; display: inline-block; }
+.legend .line { width: 26px; height: 0; border: 0; border-top: 2px solid; border-radius: 0; }
+.legend .line.dash { border-top-style: dashed; }
+
+/* ---------- Part 1: folder cards ---------- */
+#folder { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: grid; gap: 18px; }
+.folder-root { font-family: var(--font-mono); font-size: 15px; font-weight: 500; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.folder-root span { font-family: var(--font-body); font-size: 13px; color: var(--muted); font-weight: 400; }
+.groups { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .groups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.group { border: 1.5px dashed var(--line); border-radius: 12px; padding: 14px; background: var(--container); display: grid; gap: 10px; align-content: start; min-width: 0; }
+.group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.group-head h3 { font-family: var(--font-display); font-size: 1.05rem; margin: 0; }
+.group-head p { margin: 0; font-size: 13px; color: var(--muted); }
+.chip { font-size: 11.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.cards { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); }
+.card { text-align: left; font: inherit; color: inherit; background: var(--surface); border: 2px solid var(--k); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; align-content: start; cursor: pointer; min-width: 0; }
+.card:hover { box-shadow: 0 0 0 3px var(--kbg); }
+.card:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.card .p { font-family: var(--font-mono); font-size: 13px; font-weight: 500; color: var(--k); word-break: break-word; }
+.card .d { font-size: 13.5px; line-height: 1.45; }
+.card .m { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.card .m b { font-weight: 600; color: var(--fg); }
+.k-derived { --k: var(--derived); --kbg: var(--derived-bg); }
+.k-cache { --k: var(--cache); --kbg: var(--cache-bg); }
+.k-mixed { --k: var(--mixed); --kbg: var(--mixed-bg); }
+.k-precious { --k: var(--precious); --kbg: var(--precious-bg); }
+.chip.k-derived, .chip.k-cache, .chip.k-mixed, .chip.k-precious { background: var(--kbg); color: var(--k); }
+
+/* ---------- Part 2: flow ---------- */
+.tour { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 10px; margin-bottom: 16px; }
+.tour-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button.t { font: inherit; font-size: 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); padding: 7px 12px; cursor: pointer; }
+button.t:hover { border-color: var(--accent); }
+button.t:focus-visible, .node:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button.t.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+:root[data-theme="dark"] button.t.primary { color: #1a1208; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) button.t.primary { color: #1a1208; } }
+button.t[disabled] { opacity: 0.45; cursor: default; }
+.step-label { font-family: var(--font-display); font-weight: 600; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.caption { margin: 0; min-height: 3.1em; max-width: 95ch; }
+
+.main { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1280px) { .main { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; } }
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; min-width: 0; }
+.diagram svg { display: block; width: 100%; min-width: 960px; height: auto; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+@media (min-width: 1280px) { .panel { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); max-height: calc(100vh - 32px); overflow-y: auto; } }
+.panel .kicker { font-size: 12px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.panel h3 { font-family: var(--font-display); font-size: 1.3rem; margin: 2px 0 2px; }
+.panel .path { font-family: var(--font-mono); font-size: 13px; color: var(--accent); word-break: break-word; }
+.panel p { margin: 10px 0; }
+.panel dl { margin: 8px 0 0; display: grid; gap: 8px; }
+.panel dt { font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.panel dd { margin: 0; font-size: 14px; }
+.panel .role { display: inline-block; margin-top: 8px; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
+
+.col-label { font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; fill: var(--muted); }
+.col-bg { fill: var(--container); stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.node { cursor: pointer; transition: opacity 0.25s; }
+.node rect { stroke-width: 2; }
+.node .t1 { font-family: var(--font-display); font-weight: 600; font-size: 14px; fill: var(--fg); }
+.node .t2 { font-family: var(--font-mono); font-size: 11px; fill: var(--muted); }
+.node.sel rect { stroke-width: 3.5; }
+.edge { fill: none; stroke-width: 1.6; opacity: 0.55; transition: opacity 0.25s, stroke-width 0.25s; }
+.edge.build { stroke: var(--job); }
+.edge.read { stroke: var(--derived); stroke-dasharray: 5 4; }
+.edge.write { stroke: var(--runtime); }
+svg.focus .node { opacity: 0.25; }
+svg.focus .node.on { opacity: 1; }
+svg.focus .edge { opacity: 0.07; }
+svg.focus .edge.on { opacity: 1; stroke-width: 2.6; }
+@media (prefers-reduced-motion: reduce) { .node, .edge { transition: none; } }
+footer { color: var(--muted); font-size: 13px; }
+</style>
+<style>body{margin:0}</style>
+</head>
+<body>
+
+
+<div class="wrap">
+  <header>
+    <h1>PLG data sources map</h1>
+    <p>What lives in the hidden <code>.plg/</code> folder of the Super-Librarian, how each part is built or filled, and how it connects to <code>poc-data/</code> and the running app. Checked against the code at commit <code>5c993e7</code>; sample counts are from a fresh <code>plg sync</code> of <code>poc-data</code>.</p>
+  </header>
+
+  <section class="block" aria-labelledby="p1">
+    <h2 class="part" id="p1">1. The <code>.plg/</code> folder at a glance</h2>
+    <p class="part-intro">Grouped by what happens if you delete it. Green and grey can be rebuilt from <code>poc-data</code> with a command. Amber mixes rebuildable data with things people made. Red only exists because people used the app. Click a card to find it in the flow below.</p>
+    <div id="folder">
+      <div class="folder-root">.plg/ <span>gitignored · created by the first <code>plg</code> command or <code>plg-api</code> that writes · every path can be moved with a <code>PLG_&lt;FIELD&gt;</code> env var</span></div>
+      <div class="groups" id="groups"></div>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="p2">
+    <h2 class="part" id="p2">2. How the sources relate</h2>
+    <p class="part-intro">Read left to right: the read-only sources in <code>poc-data/</code> and git, the offline commands that build from them, what those commands write into <code>.plg/</code>, the running app that reads it, and the stores the app fills while officers use it.</p>
+    <div class="legend" aria-label="Colour key">
+      <span><i style="background:var(--source-bg);border-color:var(--source)"></i>Source of truth (read-only)</span>
+      <span><i style="background:var(--job-bg);border-color:var(--job)"></i>Offline command</span>
+      <span><i style="background:var(--derived-bg);border-color:var(--derived)"></i>Derived, rebuildable</span>
+      <span><i style="background:var(--cache-bg);border-color:var(--cache)"></i>Cache</span>
+      <span><i style="background:var(--mixed-bg);border-color:var(--mixed)"></i>Mixed</span>
+      <span><i style="background:var(--runtime-bg);border-color:var(--runtime)"></i>plg-api at runtime</span>
+      <span><i style="background:var(--precious-bg);border-color:var(--precious)"></i>Precious (made by people)</span>
+      <span><i class="line" style="border-color:var(--job)"></i>builds</span>
+      <span><i class="line dash" style="border-color:var(--derived)"></i>reads</span>
+      <span><i class="line" style="border-color:var(--runtime)"></i>writes at runtime</span>
+    </div>
+    <div class="tour" aria-label="Guided tours">
+      <div class="tour-buttons">
+        <button class="t primary" id="tour-doc" type="button">Follow a document</button>
+        <button class="t" id="tour-approve" type="button">Follow an approval</button>
+        <button class="t" id="tour-loop" type="button">Follow the feedback loop</button>
+        <button class="t" id="prev" type="button" disabled>Back</button>
+        <button class="t" id="next" type="button" disabled>Next</button>
+        <button class="t" id="reset" type="button">Show everything</button>
+      </div>
+      <div class="step-label" id="step-label">Overview</div>
+      <p class="caption" id="caption" aria-live="polite">Everything flows rightwards from poc-data. The two exceptions loop back: plg audit reads the question and feedback logs, and the memory step adds WORKED_ON edges to the graph.</p>
+    </div>
+    <div class="main">
+      <div class="diagram" tabindex="0" aria-label="Data flow diagram, scrolls sideways on small screens">
+        <svg id="svg" viewBox="0 0 1260 850" role="img" aria-labelledby="svg-title">
+          <title id="svg-title">Data flow from poc-data through offline commands into .plg and the running app</title>
+          <defs>
+            <marker id="ah-build" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--job)"></path></marker>
+            <marker id="ah-read" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--derived)"></path></marker>
+            <marker id="ah-write" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--runtime)"></path></marker>
+          </defs>
+          <g id="bg"></g>
+          <g id="edges"></g>
+          <g id="nodes"></g>
+        </svg>
+      </div>
+      <aside class="panel" id="panel" aria-live="polite">
+        <div class="kicker">Click a box</div>
+        <h3>Pick any source or step</h3>
+        <p>Each box is a source, a command, or a file or folder in <code>.plg/</code>. Its details show here: what it holds, what builds or changes it, what reads it, and whether it is safe to delete.</p>
+        <p>A quick way in: <b>plg sync</b>, then <b>lancedb/</b>, then <b>Knowledge agent</b>. That is the core RAG path.</p>
+      </aside>
+    </div>
+  </section>
+  <footer>Companion to <code>plg-data-sources.md</code> in the project files, which has the full detail per source.</footer>
+</div>
+
+<script>
+// id: [col, y, h, kind, title, sub]
+const COLS = [
+  { x: 20,  w: 190, label: "poc-data + git" },
+  { x: 255, w: 180, label: "Offline commands" },
+  { x: 480, w: 215, label: ".plg: built" },
+  { x: 740, w: 195, label: "plg-api at runtime" },
+  { x: 980, w: 260, label: ".plg: filled by use" },
+];
+const N = {
+  corpus:   [0, 70, 64, "source", "Document corpus", "docs/ pdfs/ emails/ ..."],
+  sheets:   [0, 170, 64, "source", "Excel trackers", "poc-data/sheets/*.xlsx"],
+  records:  [0, 270, 64, "source", "PLG Records", "poc-data/plg_records.db"],
+  ontology: [0, 370, 64, "source", "Ontology", "ontology/ → generated/"],
+  direct:   [0, 470, 64, "source", "Templates, bundles", "TPL-*.docx · submissions/"],
+
+  sync:     [1, 70, 64, "job", "plg sync [--full]", "ingest/sync.py"],
+  gbuild:   [1, 250, 64, "job", "plg graph build", "auto on first use"],
+  lineage:  [1, 370, 64, "job", "plg graph lineage", "Haiku"],
+  categorise:[1, 470, 64, "job", "plg categorise", "HDBSCAN + Haiku"],
+  audit:    [1, 570, 64, "job", "plg audit", "Opus judge"],
+
+  lancedb:  [2, 60, 64, "mixed", "lancedb/", "chunks · entities · memory"],
+  transcripts:[2, 140, 52, "cache", "lancedb-transcripts/", "Claude's scan reads"],
+  trackers: [2, 208, 52, "derived", "trackers.duckdb", "14 tables, 8,544 rows"],
+  spine:    [2, 276, 52, "derived", "graph/spine/", "18,209 nodes · CSV"],
+  delta:    [2, 380, 64, "mixed", "graph/delta/", "lineage · categories · audit"],
+  categories:[2, 480, 52, "derived", "categories.json", "Library categories"],
+  reports:  [2, 568, 52, "derived", "audit/<ts>.json", "corpus audit reports"],
+  models:   [2, 650, 52, "cache", "models/", "local reranker"],
+  lock:     [2, 716, 50, "cache", "lancedb.sync.lock", "one offline job at a time"],
+
+  knowledge:[3, 70, 64, "runtime", "Knowledge agent", "search · graph · glossary"],
+  data:     [3, 210, 64, "runtime", "Data agent", "read-only SQL"],
+  memory:   [3, 340, 64, "runtime", "Memory & curation", "memory/ · feedback/"],
+  approvals:[3, 460, 64, "runtime", "Approvals", "interrupt → execute_action"],
+  apiui:    [3, 580, 64, "runtime", "API & web screens", "threads · uploads · logs"],
+
+  memtable: [4, 60, 64, "precious", "lancedb/ memory table", "personal + team notes"],
+  threads:  [4, 160, 64, "precious", "threads.sqlite", "checkpoints · groups · settings"],
+  uploads:  [4, 260, 64, "precious", "uploads/", "files · own index · workbooks"],
+  actions:  [4, 360, 64, "precious", "outbox/ · iems/ · audit.jsonl", "what was sent, raised, decided"],
+  gchanges: [4, 460, 64, "precious", "glossary_changes.jsonl", "approved definitions"],
+  logs:     [4, 570, 64, "precious", "feedback · questions .jsonl", "👍/👎 and gaps"],
+};
+// [from, to, type, route?]  type: build | read | write
+const E = [
+  ["corpus", "sync", "build"], ["sheets", "sync", "build"], ["records", "sync", "build"],
+  ["records", "gbuild", "build"], ["ontology", "lineage", "build"],
+  ["sync", "lancedb", "build"], ["sync", "transcripts", "build"], ["sync", "trackers", "build"],
+  ["gbuild", "spine", "build"],
+  ["lancedb", "lineage", "read"], ["lineage", "delta", "build"],
+  ["lancedb", "categorise", "read"], ["categorise", "categories", "build"], ["categorise", "delta", "build"],
+  ["lancedb", "audit", "read"], ["audit", "reports", "build"], ["audit", "delta", "build"],
+  ["sync", "lock", "build"], ["categorise", "lock", "build"], ["audit", "lock", "build"],
+  ["logs", "audit", "read", "below"],
+  ["lancedb", "knowledge", "read"], ["transcripts", "knowledge", "read"], ["spine", "knowledge", "read"], ["delta", "knowledge", "read"],
+  ["models", "knowledge", "read"], ["ontology", "knowledge", "read"], ["categories", "knowledge", "read"],
+  ["records", "data", "read"], ["trackers", "data", "read"], ["ontology", "data", "read"], ["direct", "approvals", "read"],
+  ["reports", "apiui", "read"], ["categories", "apiui", "read"],
+  ["memory", "memtable", "write"], ["memory", "delta", "write"],
+  ["approvals", "actions", "write"], ["approvals", "gchanges", "write"], ["approvals", "threads", "write"],
+  ["apiui", "threads", "write"], ["apiui", "uploads", "write"], ["apiui", "logs", "write"],
+  ["gchanges", "knowledge", "read"], ["gchanges", "data", "read"], ["uploads", "knowledge", "read"], ["uploads", "data", "read"],
+  ["memtable", "memory", "read"],
+];
+const KIND_LABEL = { source: "Source of truth", job: "Offline command", derived: "Derived, rebuildable", cache: "Cache",
+  mixed: "Mixed: rebuildable + precious", runtime: "plg-api at runtime", precious: "Precious: made by people" };
+
+const INFO = {
+  corpus: { path: "poc-data/ (docs, pdfs, decks, emails, exports/sharepoint_document_listing.json)", what: "The synthetic document corpus: policies, SOPs, circulars, reports, decks, FAQs, templates, minutes, the precedent compendium, one scanned tenancy agreement and 30 Lotus Notes emails. 64 documents.", built: "Hand-made / generated for the POC. Never written by the app.", used: "plg sync reads it through two mocks: SharePointSource (the listing export) and LotusNotesSource (.eml files).", del: "Never delete: it is the source of truth." },
+  sheets: { path: "poc-data/sheets/*.xlsx", what: "Eight Excel trackers: rent roll, arrears ageing, inspection tracker, renewals pipeline, vacancy report, trade mix, defect stats, officer task tracker.", built: "Part of the corpus.", used: "Cleaned into trackers.duckdb at the end of every plg sync.", del: "Source of truth." },
+  records: { path: "poc-data/plg_records.db (SQLite)", what: "The PLG Records database: tenants, units, tenancies, invoices, inspections, feedback cases, tickets, tasks, applications, staff.", built: "Generated for the POC; always opened read-only.", used: "Data agent SQL (staff table blocked), sign-in personas, entity tagging + the entities table during sync, the graph spine, task ranking, document check, PII masking for traces.", del: "Source of truth." },
+  ontology: { path: "ontology/*.yaml → src/plg/ontology/generated/ (committed)", what: "Vocabularies, the versioned glossary of business terms, the semantic layer (SQL per term version) and the graph allow-list (which node labels and edge types may exist).", built: "make ontology, committed to git. CI fails if generated/ drifts.", used: "Validates every graph write; gives the knowledge agent glossary definitions and query expansion; gives the data agent its SQL bindings. glossary_changes.jsonl is overlaid on it at runtime.", del: "In git, not in .plg/." },
+  direct: { path: "poc-data/docs/TPL-*.docx · poc-data/pdfs/submissions/<APP-ID>/", what: "Approved letter templates and application submission bundles.", built: "Part of the corpus.", used: "Read directly, not indexed: the drafting agent fills templates into proposed letters; the document check reads a bundle. Both end up as proposals in the approval flow.", del: "Source of truth." },
+
+  sync: { path: "uv run plg sync [--full] · src/plg/ingest/sync.py", what: "Incremental ingestion. Skips files whose SHA-256 is unchanged; parses, screens emails for prompt injection, chunks by section with a context header, tags entity IDs, embeds with Voyage, marks superseded versions (never deletes). Then rebuilds the tracker tables.", built: "Run by hand or on a schedule. Takes .plg/lancedb.sync.lock so only one of sync / categorise / audit runs at a time.", used: "Writes lancedb/ (chunks + entities), lancedb-transcripts/ (scans read by Claude once), trackers.duckdb.", del: "—" },
+  gbuild: { path: "uv run plg graph build · entities/spine.py", what: "Builds the entity graph spine deterministically from PLG Records.", built: "Also runs automatically the first time the graph is opened and spine/ is empty.", used: "Writes graph/spine/ only; delta/ is left alone.", del: "—" },
+  lineage: { path: "uv run plg graph lineage · ingest/lineage.py", what: "Haiku reads policy and circular chunks and proposes SUPERSEDES / OVERRIDES / APPLIES edges. An edge is kept only with a verbatim quote from a chunk and endpoints the allow-list permits. Precedent nodes are parsed from the compendium.", built: "By hand, after syncs that change policies or circulars. Idempotent.", used: "Writes graph/delta/ via GraphWriter.", del: "—" },
+  categorise: { path: "uv run plg categorise · categories/categorise.py", what: "Clusters document vectors with HDBSCAN (at least 3 documents a cluster); one Haiku call names, describes and summarises each cluster.", built: "By hand, after a sync. Same lock as sync. Re-running over an unchanged index changes nothing.", used: "Writes categories.json, each chunk's category column in lancedb/, and LibraryDocument / DocumentCategory nodes + IN_CATEGORY edges in graph/delta/.", del: "—" },
+  audit: { path: "uv run plg audit · audit/", what: "Finds conflicting statements (Opus judges candidate pairs, quotes must be verbatim), near-duplicates, stale SOPs, superseded definitions, PLG Records rule violations, and gaps from the question and feedback logs.", built: "By hand, periodically. Same lock as sync.", used: "Writes audit/<timestamp>.json and CONFLICTS_WITH / DUPLICATE_OF edges in graph/delta/.", del: "—" },
+
+  lancedb: { path: ".plg/lancedb/ (LanceDB) · search/lance.py", what: "Three tables. chunks: 314 passages of 64 documents, each with metadata, entity tags and a 1024-d Voyage vector, plus full-text indexes. entities: 1,919 names of tenants, trades, NCs, staff, towns. memory: every officer's memories and the team-curated facts, examples and SQL.", built: "chunks and entities by plg sync; the category column by plg categorise; memory only by plg-api. Read live by a running plg-api (read_consistency_interval 0), so a sync is visible without a restart.", used: "Knowledge agent's hybrid search + rerank, the source viewer, the search dialog, every offline job.", del: "Do not delete: it also holds memories, which can't be rebuilt. Use plg sync --full to re-index in place." },
+  transcripts: { path: ".plg/lancedb-transcripts/<sha256>.json", what: "Claude's transcript of each image-only PDF (title, fields, text per page). Only one scan in this corpus.", built: "plg sync, the first time it meets a scan.", used: "Every later sync and the source viewer, so each scan is paid for once.", del: "Safe; costs one Claude call per scan at the next full sync." },
+  trackers: { path: ".plg/trackers.duckdb · data/trackers.py", what: "The eight workbooks cleaned into 14 typed tables (merged headers flattened, day-first dates, formula columns left out with their formula recorded) plus a _workbooks catalog.", built: "Fully rebuilt at the end of every plg sync, swapped in atomically.", used: "Attached read-only as catalog trackers in the data agent's DuckDB connection. Restart plg-api after a sync to see changes.", del: "Safe; plg sync recreates it at no cost." },
+  spine: { path: ".plg/graph/spine/nodes_<Label>.csv + edges.csv", what: "18,209 nodes in 19 labels (letters, inspections, tenancies, invoices, tenants, units...) and 39,594 edges, in Neptune's openCypher bulk-load CSV format.", built: "plg graph build, or automatically on first use. Not refreshed when PLG Records changes.", used: "Loaded with delta/ into an in-memory networkx graph for the knowledge agent's entity, lineage and precedent tools.", del: "Safe; rebuilt automatically." },
+  delta: { path: ".plg/graph/delta/ (+ graph/.lock)", what: "Everything added to the graph after the spine, appended only through GraphWriter and validated against the allow-list: policy lineage, document categories, audit conflict and duplicate edges, and WORKED_ON edges from officers' questions.", built: "plg graph lineage, plg categorise, plg audit, and plg-api's memory step.", used: "Read with the spine whenever the graph is opened.", del: "Costly: lineage, categories and audit edges need Claude to recreate, and WORKED_ON history is lost for good." },
+  categories: { path: ".plg/categories.json", what: "Each Library category: name, description, summary and member documents.", built: "plg categorise, written atomically. Documents synced since show as uncategorised.", used: "GET /categories (Library screen) and the category_summary specialist.", del: "Safe; rerun plg categorise (Haiku)." },
+  reports: { path: ".plg/audit/<YYYYMMDDTHHMMSSffffff>.json", what: "One AuditReport per run: conflicts, duplicates, stale documents, superseded definitions, rule violations, gaps. Earlier reports are kept.", built: "plg audit.", used: "GET /audit/reports/latest serves the newest (Library → Audit findings).", del: "Safe; rerun plg audit (Opus)." },
+  lock: { path: ".plg/lancedb.sync.lock · ingest/sync.py sync_lock", what: "An empty file that plg sync, plg categorise and plg audit hold an exclusive flock on for their whole run. A second job started meanwhile exits with code 1 at once (SyncRunning) instead of writing to the index at the same time.", built: "Created by the first offline job; the lock itself is released when the job ends, the file stays.", used: "Only by those three commands. plg-api never takes it: it reads the index live and writes only the memory table.", del: "Safe when no job is running; it is recreated." },
+  models: { path: ".plg/models/", what: "The fastembed download of the local cross-encoder reranker.", built: "Downloaded on first use, only when PLG_RERANK_BACKEND=local (the default reranker is Voyage's hosted one).", used: "Reranking search results.", del: "Safe; downloaded again." },
+
+  knowledge: { path: "agents/knowledge.py · agents/entities.py · agents/glossary.py", what: "Searches the Library index (plus the officer's own uploads), walks the entity graph, reads glossary definitions, and answers with citations.", built: "—", used: "Reads lancedb/, transcripts, graph spine + delta, categories.json, the ontology + glossary_changes.jsonl, uploads/index/, models/.", del: "—" },
+  data: { path: "agents/data.py · data/warehouse.py", what: "Writes and runs one read-only SELECT, checked and dry-run first, using the glossary version in force on the reporting date.", built: "—", used: "Reads PLG Records, trackers.duckdb, the officer's uploaded workbooks, the semantic layer + glossary_changes.jsonl, and approved SQL examples from memory.", del: "—" },
+  memory: { path: "memory/ · feedback/curation.py", what: "Loads an officer's notes before a question and learns new ones afterwards (Haiku, in the background). Team facts, corrected answers and verified SQL proposed from feedback wait for a curator.", built: "—", used: "Reads and writes the memory table in lancedb/; adds WORKED_ON edges to graph/delta/.", del: "—" },
+  approvals: { path: "graph approval → execute_action · actions/", what: "Letters, i-EMS tickets and glossary changes are only proposed. The pending action is a LangGraph interrupt saved in threads.sqlite; after a human approves, execute_action is the only node with side effects.", built: "—", used: "Writes outbox/ or iems/, one audit.jsonl line per decision, and glossary_changes.jsonl for a definition.", del: "—" },
+  apiui: { path: "api/app.py · threads.py · uploads/ · web/", what: "Everything else officers do: conversations, groups, pins, settings, search, uploads, feedback, the Library and Audit screens.", built: "—", used: "Writes threads.sqlite, uploads/, feedback.jsonl and questions.jsonl; reads categories.json and audit reports.", del: "—" },
+
+  memtable: { path: ".plg/lancedb/ → memory table", what: "Namespaces memory/<staff>/profile|preference|episode (episodes expire after 180 days) and memory/team/fact|example|sql. Status active, pending_review or retired. PII masked.", built: "plg-api only, plus plg memory edit/forget.", used: "Recall before each question; few-shot SQL for the data agent; team guidance for merge.", del: "Precious. It lives inside lancedb/, which is why that folder must not be deleted." },
+  threads: { path: ".plg/threads.sqlite", what: "LangGraph checkpoints (every message, findings, answered turns, pending approval interrupts) plus plg_threads, plg_groups, plg_recent, plg_upload_uses, the plg_search FTS5 index and plg_settings.", built: "plg-api; tables create or upgrade themselves on open.", used: "Reopening conversations, the Approvals inbox (read from the checkpoints), sidebar, search, settings.", del: "Precious: loses every conversation and pending approval." },
+  uploads: { path: ".plg/uploads/<staff>/upload-<id>/ · uploads/index/ · uploads/transcripts/", what: "Officers' private files with upload.json, their own LanceDB table (filtered by owner, never the shared index), per-workbook DuckDB tables combined into <staff>/workbooks.duckdb, and transcripts of uploaded scans and images.", built: "POST /uploads; rename and delete from My documents. 20 MB a file, 200 MB an officer.", used: "Knowledge agent searches them for their owner; data agent queries uploads.<table>.", del: "Precious: officers' own files." },
+  actions: { path: ".plg/outbox/<action>-v<n>.json · .plg/iems/IEMS-<yymm>-<id>.json · .plg/audit.jsonl", what: "Mock email/post outbox and mock i-EMS, one JSON per letter or ticket (named by action + version, so a replay overwrites instead of sending twice), and the append-only log of every approve, edit or reject.", built: "execute_action after approval; curation decisions also log to audit.jsonl.", used: "Approvals audit trail (GET /audit), search dialog Decisions, the defect flow.", del: "Precious: the record of what was sent and who approved it." },
+  gchanges: { path: ".plg/glossary_changes.jsonl", what: "Each approved definition change: the new current version, the superseded previous one, its SQL binding, who approved it.", built: "Appended when a term owner approves a change proposed in chat.", used: "Overlaid on the git glossary and semantic layer at every run, so a change applies to the next question.", del: "Precious: the only record of definitions changed at runtime." },
+  logs: { path: ".plg/feedback.jsonl · .plg/questions.jsonl", what: "Every 👍/👎 with comment, correction and team fact (also sent to LangSmith), and every answered question with intents, best retrieval score and whether it was covered (PII masked).", built: "Appended by plg-api.", used: "plg audit joins them by run ID to find gaps the Library can't answer.", del: "History: losing it loses gap analysis; LangSmith keeps its copy of feedback." },
+};
+
+const GROUPS = [
+  { kind: "derived", title: "Rebuildable from poc-data", note: "rerun a command", cards: [
+    ["trackers", "trackers.duckdb", "Excel trackers as SQL tables", "DuckDB", "4.6 MB", "plg sync"],
+    ["spine", "graph/spine/", "Entity graph from PLG Records", "CSV", "5.3 MB", "plg graph build"],
+    ["categories", "categories.json", "Library categories", "JSON", "", "plg categorise"],
+    ["reports", "audit/", "Corpus audit reports", "JSON per run", "", "plg audit"],
+  ]},
+  { kind: "cache", title: "Caches", note: "delete freely, refilled on demand", cards: [
+    ["transcripts", "lancedb-transcripts/", "Claude's reading of scanned PDFs", "JSON per scan", "", "plg sync"],
+    ["models", "models/", "Local reranker model", "download", "", "first use"],
+    ["lock", "lancedb.sync.lock", "One offline job at a time", "empty file", "", "sync / categorise / audit"],
+  ]},
+  { kind: "mixed", title: "Mixed", note: "rebuildable parts sit next to people's data", cards: [
+    ["lancedb", "lancedb/", "Search index (chunks, entities) and all memories", "LanceDB", "≈5 MB", "plg sync + plg-api"],
+    ["delta", "graph/delta/", "Lineage, categories, audit and WORKED_ON edges", "CSV", "", "jobs + plg-api"],
+  ]},
+  { kind: "precious", title: "Made by people using the app", note: "no command can recreate these", cards: [
+    ["threads", "threads.sqlite", "Conversations, pending approvals, groups, settings", "SQLite", "", "plg-api"],
+    ["uploads", "uploads/", "Officers' private files and their own index", "files + LanceDB + DuckDB", "", "plg-api"],
+    ["actions", "outbox/ · iems/ · audit.jsonl", "Letters sent, tickets raised, every decision", "JSON · JSONL", "", "approvals"],
+    ["gchanges", "glossary_changes.jsonl", "Approved definition changes", "JSONL", "", "approvals"],
+    ["logs", "feedback.jsonl · questions.jsonl", "Feedback and every answered question", "JSONL", "", "plg-api"],
+  ]},
+];
+
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const svg = document.getElementById("svg");
+const box = id => { const [c, y, h] = N[id]; const col = COLS[c]; return { x: col.x, y, w: col.w, h, c }; };
+
+// column backgrounds
+const bg = document.getElementById("bg");
+COLS.forEach(col => {
+  el("rect", { x: col.x - 10, y: 16, width: col.w + 20, height: 800, rx: 14, class: "col-bg" }, bg);
+  const t = el("text", { x: col.x, y: 40, class: "col-label" }, bg); t.textContent = col.label;
+});
+
+// edges
+const edgeEls = [];
+const eg = document.getElementById("edges");
+const OFF = { build: 0, read: 7, write: -7 };
+E.forEach(([a, b, type, route]) => {
+  const A = box(a), B = box(b);
+  let d;
+  if (route === "below") {
+    const x1 = A.x + A.w / 2, y1 = A.y + A.h, x2 = B.x + B.w / 2 + 30, y2 = B.y + B.h;
+    d = `M${x1},${y1} C${x1},${838} ${x2},${838} ${x2},${y2 + 2}`;
+  } else {
+    const fwd = B.c > A.c;
+    const o = OFF[type];
+    const x1 = fwd ? A.x + A.w : A.x, y1 = A.y + A.h / 2 + o;
+    const x2 = fwd ? B.x - 2 : B.x + B.w + 2, y2 = B.y + B.h / 2 + o;
+    const dx = Math.max(40, Math.abs(x2 - x1) * 0.45) * (fwd ? 1 : -1);
+    d = `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
+  }
+  const p = el("path", { d, class: `edge ${type}`, "marker-end": `url(#ah-${type})` }, eg);
+  edgeEls.push({ a, b, p });
+});
+
+// nodes
+const nodeEls = {};
+const ng = document.getElementById("nodes");
+Object.entries(N).forEach(([id, [c, y, h, kind, title, sub]]) => {
+  const B = box(id);
+  const g = el("g", { class: "node", tabindex: "0", role: "button", "aria-label": `${title}: ${sub}`, "data-id": id }, ng);
+  el("rect", { x: B.x, y, width: B.w, height: h, rx: 10, fill: `var(--${kind}-bg)`, stroke: `var(--${kind})` }, g);
+  const t1 = el("text", { x: B.x + 12, y: y + (h > 56 ? 27 : 22), class: "t1" }, g); t1.textContent = title;
+  const t2 = el("text", { x: B.x + 12, y: y + (h > 56 ? 47 : 40), class: "t2" }, g); t2.textContent = sub;
+  g.addEventListener("click", () => select(id));
+  g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); select(id); } });
+  nodeEls[id] = g;
+});
+
+const panel = document.getElementById("panel");
+function esc(s) { return s.replace(/[&<>]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[ch]); }
+function showPanel(id) {
+  const i = INFO[id], kind = N[id][3];
+  panel.innerHTML = `<div class="kicker">${esc(KIND_LABEL[kind])}</div><h3>${esc(N[id][4])}</h3>
+    <div class="path">${esc(i.path)}</div><p>${esc(i.what)}</p>
+    <dl><dt>Built / changed by</dt><dd>${esc(i.built)}</dd><dt>Used by</dt><dd>${esc(i.used)}</dd>
+    ${i.del !== "—" ? `<dt>Safe to delete?</dt><dd>${esc(i.del)}</dd>` : ""}</dl>`;
+}
+function highlight(ids, edgesOn) {
+  svg.classList.add("focus");
+  Object.entries(nodeEls).forEach(([k, g]) => g.classList.toggle("on", ids.has(k)));
+  edgeEls.forEach(e => e.p.classList.toggle("on", edgesOn(e)));
+}
+function clearFocus() {
+  svg.classList.remove("focus");
+  Object.values(nodeEls).forEach(g => g.classList.remove("on", "sel"));
+  edgeEls.forEach(e => e.p.classList.remove("on"));
+}
+function select(id) {
+  stopTour();
+  Object.values(nodeEls).forEach(g => g.classList.remove("sel"));
+  nodeEls[id].classList.add("sel");
+  const ids = new Set([id]);
+  edgeEls.forEach(e => { if (e.a === id) ids.add(e.b); if (e.b === id) ids.add(e.a); });
+  highlight(ids, e => e.a === id || e.b === id);
+  showPanel(id);
+}
+
+// folder cards
+const groupsEl = document.getElementById("groups");
+GROUPS.forEach(g => {
+  const div = document.createElement("div"); div.className = "group";
+  div.innerHTML = `<div class="group-head"><h3>${g.title}</h3><span class="chip k-${g.kind}">${KIND_LABEL[g.kind].split(":")[0]}</span><p>${g.note}</p></div><div class="cards"></div>`;
+  const cards = div.querySelector(".cards");
+  g.cards.forEach(([id, path, desc, fmt, size, by]) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = `card k-${g.kind}`;
+    b.innerHTML = `<span class="p">${esc(path)}</span><span class="d">${esc(desc)}</span>
+      <span class="m"><span><b>${esc(fmt)}</b></span>${size ? `<span>${esc(size)}</span>` : ""}<span>by ${esc(by)}</span></span>`;
+    if (N[id]) b.addEventListener("click", () => { select(id); document.querySelector(".diagram").scrollIntoView({ behavior: "smooth", block: "start" }); });
+    else b.addEventListener("click", () => { stopTour(); clearFocus(); panel.innerHTML = `<div class="kicker">Lock file</div><h3>lancedb.sync.lock</h3><p>An empty file that plg sync, plg categorise and plg audit lock with flock, so a second job started meanwhile exits with code 1 at once. Safe to delete when no job is running.</p>`; document.querySelector(".diagram").scrollIntoView({ behavior: "smooth", block: "start" }); });
+    cards.appendChild(b);
+  });
+  groupsEl.appendChild(div);
+});
+
+// tours
+const TOURS = {
+  doc: { name: "Follow a document", steps: [
+    [["corpus", "sync"], "A policy .docx in poc-data is listed in the SharePoint export. plg sync hashes it; if the hash matches what is indexed, it is skipped."],
+    [["sync", "transcripts"], "If the file is an image-only PDF, Claude reads it once and the transcript is cached by file hash, so later syncs never pay again."],
+    [["sync", "lancedb", "records"], "The text is chunked by section with a context header, tagged with entity IDs found in PLG Records, embedded with Voyage and written to lancedb/chunks. Older versions of the same policy are marked superseded."],
+    [["lancedb", "lineage", "categorise", "delta", "categories"], "Optional follow-ups: lineage adds SUPERSEDES/OVERRIDES edges with evidence quotes; categorise clusters it into a Library category."],
+    [["lancedb", "spine", "delta", "knowledge"], "At question time the knowledge agent finds the chunk by hybrid search + rerank, pulls graph context, and cites it in the answer."],
+  ]},
+  approve: { name: "Follow an approval", steps: [
+    [["direct", "approvals"], "An officer asks for a reminder letter. The drafting agent fills an approved TPL template and the letter becomes a proposed action, never sent directly."],
+    [["approvals", "threads"], "The proposal is a LangGraph interrupt saved in threads.sqlite's checkpoints. It survives a restart, and the Approvals inbox reads it from there."],
+    [["approvals", "actions"], "A permitted approver approves (or edits). execute_action writes outbox/<action>-v<n>.json and one line in audit.jsonl with who, role, when and run ID."],
+    [["approvals", "gchanges", "knowledge", "data"], "A glossary change goes the same way but lands in glossary_changes.jsonl, which both agents overlay on the git glossary on their next run."],
+  ]},
+  loop: { name: "Follow the feedback loop", steps: [
+    [["apiui", "logs"], "Every answered question is logged with its best retrieval score in questions.jsonl; every 👍/👎 goes to feedback.jsonl (and LangSmith)."],
+    [["apiui", "memory", "memtable"], "A 👍 on a data answer proposes its SQL as a verified example; a 👎 with a correction proposes a corrected answer. A curator approves them into the team memory namespace."],
+    [["memtable", "memory", "data"], "Approved SQL examples become few-shot examples in the data agent's prompt for similar questions."],
+    [["logs", "audit", "reports"], "plg audit joins both logs by run ID and reports gaps: questions the Library couldn't answer, scored too low, or got a 👎."],
+  ]},
+};
+let tour = null, step = 0;
+const cap = document.getElementById("caption"), lab = document.getElementById("step-label");
+const prev = document.getElementById("prev"), next = document.getElementById("next");
+const OVERVIEW = cap.textContent;
+function showStep() {
+  const [ids, text] = TOURS[tour].steps[step];
+  const set = new Set(ids);
+  Object.values(nodeEls).forEach(g => g.classList.remove("sel"));
+  highlight(set, e => set.has(e.a) && set.has(e.b));
+  lab.textContent = `${TOURS[tour].name} · step ${step + 1} of ${TOURS[tour].steps.length}`;
+  cap.textContent = text;
+  prev.disabled = step === 0; next.disabled = step === TOURS[tour].steps.length - 1;
+  showPanel(ids[ids.length - 1]);
+}
+function startTour(name) { tour = name; step = 0; showStep(); }
+function stopTour() { tour = null; prev.disabled = next.disabled = true; lab.textContent = "Overview"; cap.textContent = OVERVIEW; }
+document.getElementById("tour-doc").onclick = () => startTour("doc");
+document.getElementById("tour-approve").onclick = () => startTour("approve");
+document.getElementById("tour-loop").onclick = () => startTour("loop");
+prev.onclick = () => { if (tour && step > 0) { step--; showStep(); } };
+next.onclick = () => { if (tour && step < TOURS[tour].steps.length - 1) { step++; showStep(); } };
+document.getElementById("reset").onclick = () => { stopTour(); clearFocus(); };
+</script>
+
+<footer data-documents-commit style="margin:24px 16px;color:var(--muted,#5b6676);font-size:12px">Documents commit: <code>5c993e7</code> (2026-11-30)</footer>
+</body>
+</html>

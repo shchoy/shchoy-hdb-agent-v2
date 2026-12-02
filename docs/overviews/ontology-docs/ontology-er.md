@@ -1,3 +1,11 @@
+# PLG ontology ER diagram
+
+Documents commit: 5c993e7 (2026-11-30)
+
+Every class and relation in `ontology/plg.yaml`, as a Mermaid ER diagram (GitHub renders it). Regenerate it with
+`uv run gen-erdiagram ontology/plg.yaml`. For an interactive version (click a class for its attributes and relations),
+open [ontology-er.html](ontology-er.html).
+
 ```mermaid
 erDiagram
 Application {
@@ -65,6 +73,11 @@ Document {
     uriorcurie id  
     string label  
 }
+DocumentCategory {
+    string definition  
+    uriorcurie id  
+    string label  
+}
 DocumentType {
     uriorcurie id  
     stringList alt_labels  
@@ -120,9 +133,22 @@ LetterType {
     string notation  
     string pref_label  
 }
+LibraryDocument {
+    string doc_type  
+    uriorcurie id  
+    string label  
+}
 NeighbourhoodCentre {
     uriorcurie id  
     string label  
+}
+PlaceType {
+    uriorcurie id  
+    stringList alt_labels  
+    string definition  
+    string in_scheme  
+    string notation  
+    string pref_label  
 }
 Policy {
     string policy_id  
@@ -262,11 +288,9 @@ ApplicationType ||--}o ChecklistItem : "required_documents"
 Block ||--|o NeighbourhoodCentre : "in_nc"
 Circular ||--|o Document : "supersedes"
 Circular ||--}o Clause : "overrides"
-Circular ||--}o Document : "conflicts_with, duplicate_of"
 DefectCategory ||--|o Vendor : "default_vendor"
 DefectCategory ||--|| Team : "handled_by"
 Document ||--|o Document : "supersedes"
-Document ||--}o Document : "conflicts_with, duplicate_of"
 FeedbackCase ||--|o DefectCategory : "feedback_category"
 FeedbackCase ||--|o IemsTicket : "raised_ticket"
 FeedbackCase ||--|o Unit : "about_unit"
@@ -280,21 +304,21 @@ Inspection ||--|o Staff : "inspected_by"
 Inspection ||--|| Unit : "inspected_unit"
 Letter ||--|o Tenant : "addressed_to"
 Letter ||--|| Entity : "issued_for"
+LibraryDocument ||--|o DocumentCategory : "document_category"
+LibraryDocument ||--}o LibraryDocument : "conflicts_with, duplicate_of"
 NeighbourhoodCentre ||--|| Town : "in_town"
 Policy ||--|o Document : "supersedes"
 Policy ||--}o Clause : "has_clause"
-Policy ||--}o Document : "conflicts_with, duplicate_of"
+Precedent ||--|o NeighbourhoodCentre : "in_nc"
 Precedent ||--}o Clause : "applies"
 Precedent ||--}o Trade : "concerns_trade"
 RentInvoice ||--|| Tenancy : "billed_to"
 Sop ||--|o Document : "supersedes"
-Sop ||--}o Document : "conflicts_with, duplicate_of"
 Sop ||--}o Policy : "implements"
 Staff ||--}o Entity : "worked_on"
 Task ||--|o Entity : "concerns"
 Task ||--|| Staff : "assigned_to"
 Template ||--|o Document : "supersedes"
-Template ||--}o Document : "conflicts_with, duplicate_of"
 Tenancy ||--|| Tenant : "held_by"
 Tenancy ||--|| Trade : "for_trade"
 Tenancy ||--|| Unit : "of_unit"

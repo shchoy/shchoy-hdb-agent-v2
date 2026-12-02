@@ -531,6 +531,10 @@ npm run gen:api        # regenerate openapi.json and TypeScript types from plg-a
 
 The web tests replay SSE streams recorded from the real API. After changing the API's models, run `npm run gen:api` and commit the result (CI fails if the generated types drift). If the stream changed, re-record the fixtures with `uv run python scripts/record_sse_fixtures.py`.
 
+### Overview docs drift check
+
+`docs/overviews/` holds hand-written guides to `src/plg/`, `tests/` and the `.plg/` folder, each stamped with the commit it was written against. `uv run python scripts/check_doc_drift.py` lists the docs whose code has changed since (exit 1 on drift); `--stamp <doc>` re-stamps a doc with HEAD once it is updated. See `docs/overviews/README.md`.
+
 ### Browser end-to-end and accessibility checks (issue #32)
 
 From `web/`, once per machine: `npx playwright install chromium`. Then:

@@ -533,7 +533,7 @@ The web tests replay SSE streams recorded from the real API. After changing the 
 
 ### Overview docs drift check
 
-`docs/overviews/` holds hand-written guides to `src/plg/`, `tests/` and the `.plg/` folder, each stamped with the commit it was written against. `uv run python scripts/check_doc_drift.py` lists the docs whose code has changed since (exit 1 on drift); `--stamp <doc>` re-stamps a doc with HEAD once it is updated. See `docs/overviews/README.md`.
+`docs/overviews/` holds hand-written guides to `src/plg/`, `tests/`, the `.plg/` folder and the ontology (including an interactive ER diagram, `ontology-docs/ontology-er.html`), each stamped with the commit it was written against. `uv run python scripts/check_doc_drift.py` lists the docs whose code has changed since (exit 1 on drift); `--stamp <doc>` re-stamps a doc with HEAD once it is updated. See `docs/overviews/README.md`.
 
 ### Browser end-to-end and accessibility checks (issue #32)
 

@@ -50,6 +50,10 @@ PLG_DATA = [
     "src/plg/ontology/changes.py",
 ]
 
+# The ER diagrams show only the LinkML model; the card map shows the whole ontology pipeline.
+ONTOLOGY_MODEL = ["ontology/plg.yaml"]
+ONTOLOGY = ["ontology", "src/plg/ontology", "scripts/build_ontology.py"]
+
 # Doc (relative to DOCS_DIR) -> the repo paths it describes.
 MAPPING: dict[str, list[str]] = {
     "src-plg-overview/src-plg-overview.md": SRC_PLG,
@@ -59,6 +63,9 @@ MAPPING: dict[str, list[str]] = {
     "plg-data-docs/plg-data-sources.md": PLG_DATA,
     "plg-data-docs/plg-data-map.html": PLG_DATA,
     "plg-data-docs/plg-data-map-download.html": PLG_DATA,
+    "ontology-docs/ontology-er.md": ONTOLOGY_MODEL,
+    "ontology-docs/ontology-er.html": ONTOLOGY_MODEL,
+    "ontology-docs/ontology-card-map.html": ONTOLOGY,
 }
 
 MD_STAMP = re.compile(
@@ -98,9 +105,11 @@ def write_stamp(path: Path, commit: str) -> None:
         line = f"Documents commit: {short} ({date})"
         if MD_STAMP.search(text):
             text = MD_STAMP.sub(line, text, count=1)
-        else:  # below the first heading
+        elif text.startswith("# "):  # below the first heading
             title, _, rest = text.partition("\n")
             text = f"{title}\n\n{line}\n{rest}"
+        else:
+            text = f"{line}\n\n{text}"
     else:
         meta = f'<meta name="documents-commit" content="{short}">'
         footer = (
@@ -115,8 +124,12 @@ def write_stamp(path: Path, commit: str) -> None:
             text = HTML_FOOTER.sub(footer, text, count=1)
         elif "</body>" in text:
             text = text.replace("</body>", f"{footer}\n</body>", 1)
-        else:  # an Artifact fragment: put it before the page's script
+        elif (
+            "<script>" in text
+        ):  # an Artifact fragment: put it before the page's script
             text = re.sub(r"(<script>)", rf"{footer}\n\g<1>", text, count=1)
+        else:
+            text = text.rstrip("\n") + f"\n{footer}\n"
         if not HTML_META.search(text) or not HTML_FOOTER.search(text):
             raise DocError("couldn't place the stamp")
     path.write_text(text, encoding="utf-8")

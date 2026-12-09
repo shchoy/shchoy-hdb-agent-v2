@@ -1,9 +1,9 @@
 # The `.plg/` folder: every data source the app keeps, and how they fit together
 
-Documents commit: 5c993e7 (2026-11-30)
+Documents commit: 1d39959 (2026-12-02)
 
 *A guide to the hidden working-data folder of the PLG "Super-Librarian" agent, written for someone learning AI
-engineering. Checked against the code at commit `5c993e7` on `main` (1 Dec 2026). `.plg/` is gitignored, so it only
+engineering. Checked against the code at commit `1d39959` on `main` (9 Dec 2026). `.plg/` is gitignored, so it only
 exists on a machine that has run the app. The numbers below come from a fresh `plg sync` + `plg graph build` of
 `poc-data/` that I ran in a clean cloud copy of the repo (with a stand-in embedder instead of Voyage), so your own
 folder will match in shape but its sizes, versions and runtime files (conversations, memories, letters...) will differ.*
@@ -26,7 +26,8 @@ fixture recorder all point these at temporary folders, so **only a real `plg ...
 
 The single most important thing to know: **`.plg/` mixes rebuildable caches with precious user data, sometimes in the
 same database.** The LanceDB index holds both the document chunks (rebuildable) and every officer's memories (not
-rebuildable). Section 6 says what is safe to delete.
+rebuildable). Section 8 says what is safe to delete. Sections 5 and 6 explain what the knowledge agent reads and
+who reads each ontology file, and why.
 
 ## 2. The folder at a glance
 
@@ -122,6 +123,7 @@ Three relationships matter most:
 2. **The ontology is the contract.** `src/plg/ontology/generated/` (committed, built by `make ontology` from
    `ontology/`) decides which node labels and edge types the graph may hold, which document types and vocab exist, and
    what each business term means in SQL. It is not in `.plg/`, but almost everything in `.plg/` is validated against it.
+   Section 6 lists each generated file, who reads it and why.
 3. **Approved changes are layered, never merged in.** The glossary in git is the base; `glossary_changes.jsonl` is laid
    over it at every run. The graph spine is the base; `delta/` is laid over it every time it is read. Old versions are
    superseded, not deleted, in both.
@@ -171,7 +173,7 @@ entities (1,858 tenants, 25 trades, 18 NCs, 12 staff, 6 towns). About 5 MB on di
 **How it is used.** The knowledge agent's `search_corpus` tool (`agents/knowledge.py` → `search/rerank.py` `Searcher`):
 embed the query → hybrid FTS + vector search in LanceDB with metadata pre-filters (current only by default, or "in force
 on date X") → rerank the top 50 with Voyage `rerank-2.5` (or the local cross-encoder, 4.12) → Claude reads the passages
-as citable search results. Also read by: the source viewer (`GET /documents/...`), the search dialog (`GET /search`),
+as citable search results (section 5 has everything the knowledge agent reads). Also read by: the source viewer (`GET /documents/...`), the search dialog (`GET /search`),
 `plg categorise`, `plg audit`, `plg graph lineage`, evals, and memory recall. plg-api opens it with
 `read_consistency_interval=0`, so **a `plg sync` in another terminal is visible to a running plg-api immediately.**
 
@@ -347,7 +349,186 @@ The fastembed download of `Xenova/ms-marco-MiniLM-L-6-v2`, used only when `PLG_R
 Voyage's hosted reranker, which falls back to the hybrid order on error). A pure cache: delete freely, it is downloaded
 again on first use.
 
-## 5. What reads the sources outside `.plg/`
+## 5. What the knowledge agent reads, and why
+
+The knowledge agent (`agents/knowledge.py`) answers policy, procedure and "tell me about this tenant" questions, and
+cites every claim. It is one Claude (Sonnet) tool-use loop (`agents/runtime.py` `run_agent`, at most 8 rounds), started
+by the graph's `knowledge` node (`graph/build.py:372-377`). The key idea for a learner: **Claude is never handed a whole
+data file.** Python code decides what to fetch and passes Claude a few small, labelled pieces, most of them citable.
+
+### 5.1 What Claude sees, in three layers
+
+| Layer | What it is | Where it comes from |
+|---|---|---|
+| **Always there** | The fixed system prompt (`SYSTEM`, `knowledge.py:34`: search first, cite everything, use `as_of` for past dates, the policy prevails over other documents and uploads); the conversation so far (summary of older turns + recent turns + the question); the tool definitions; a short per-run context | Code and the thread's checkpoint in `threads.sqlite` |
+| **Per run, only if relevant** | "PLG terms in the question" (only the terms found, `describe_terms`, `knowledge.py:79,:178`) and the list of files the officer attached (`describe_attached`, `:97`) | `vocab_index.json`, `uploads/<staff>/.../upload.json` |
+| **Only when Claude calls a tool** | Passages, sent as Messages API `search_result` blocks (one text block per sentence, citations on), plus plain-text notes that are never citable | The index, the graph, the glossary (table below) |
+
+The system prompt and tool list are marked for prompt caching (`run_agent`), so the fixed part costs little after the
+first call; the variable part is kept small on purpose.
+
+### 5.2 Each source, the tool that reads it, and why
+
+| Source | Read through | What Claude gets back | Why the agent needs it |
+|---|---|---|---|
+| `lancedb/chunks` (the Library index, 4.1) | `search_corpus` (`knowledge.py:117`) → `expand()` adds vocab labels to the query (`:128`) → `Searcher.search` (`search/rerank.py:138`): hybrid FTS + vector, 50 candidates, rerank, **top 8** | Up to 8 passages, each titled `<title> v<version> (<doc type>, current|superseded, effective <from> to <to>) - <section>` | The only place policy and procedure text lives, and the only thing citations can point at. Metadata filters let it default to documents **current today** (`status="current"`) or ask what was **in force on a date** (`as_of`, superseded versions included, `:123-127`), and limit `doc_types` |
+| `uploads/index/` (the asker's own uploads, 4.6) | The same `search_corpus` call, given the officer's `UploadScope` (`graph/build.py:370-372`) | Passages titled "(Your upload)"; files attached to this question are boosted into up to half of the 8 | Officers ask about their own files. Filtered by owner, so nobody else's uploads can ever appear |
+| Voyage rerank, or `models/` (4.12) | Inside `Searcher` | Nothing directly: it only orders the candidates | Hybrid search finds roughly the right 50; the cross-encoder picks the 8 that actually answer the question |
+| `graph/spine/` (4.4) | `resolve_entities`, `entity_context` (`agents/entities.py:249`; names matched on graph nodes, `entities/local.py:48`) | Record passages `record:<ID>` (a tenant, unit or tenancy and its neighbours up to 2 hops: tenancies, letters, feedback, tickets, inspections) | Answers "tell me about Golden Leaf" or "what's on TA-2024-00542" from PLG Records **without SQL**, and makes those facts citable like a document |
+| `graph/delta/` lineage edges (from `plg graph lineage`) | `policy_lineage(policy_id, as_of?)` (`agents/entities.py:119`) | One passage `lineage:<policy_id>`: versions with effective dates, what superseded what, circulars that override a clause and for which units, each with its evidence quote. Also streamed as the policy stance card | "What is PLG's current stance?" needs more than the newest text: which version is in force, what it replaced, and where a circular changes the rule for some units only |
+| `graph/delta/` precedent nodes + `lancedb/chunks` | `find_precedents(trade?, nc?, issue?)` (`agents/entities.py:189`): ranks cases in the graph, then searches the index filtered on the case's `entity_ids` | A note per match (what it shares with the case, how it differs; not citable) + the case's compendium page and emails naming it (citable) | Precedent questions need structured matching (same trade, NC, issue) that plain text search does badly, but the answer must still cite the page or email |
+| `glossary_index.json` + `glossary_changes.jsonl` (4.8) | `glossary_definitions(term)` (`agents/glossary.py:134`), which re-reads the live glossary on **every call** (`graph/build.py:259-261`) | One passage `glossary:<concept>`: every approved version of that one term, its dates in force, value, source document + quote, owner | Business terms (vacant, arrears, LOD trigger) have **versioned** definitions; the agent must give the one in force now, or on the date asked, and cite it. Re-reading means an approved change applies to the next question |
+| `vocab_index.json` | `expand()` (`knowledge.py:89`), `describe_terms()` (`:79`), the `doc_types` enum of `search_corpus` (`:172`) | No passages. The query is rewritten, one context line is added, and the tool schema lists the 17 document type codes | Officers write "LOD" or "A&A"; the documents say "Letter of Demand" and "Alteration & addition". Without expansion, the search misses. The enum stops Claude inventing a doc type the index doesn't have |
+
+**A worked example** (real output of the code at this commit). For *"When should an LOD be sent for arrears?"*:
+
+```
+context line   PLG terms in the question:
+               - "LOD" means Letter of Demand (plg:letter_type/letter-of-demand); Letter of Demand trigger (plg:LodTrigger)
+search query   When should an LOD be sent for arrears? (Letter of Demand; Letter of Demand trigger)
+```
+
+and for *"Can a tenant do A&A works at an NC void deck?"* the query gains `(Alteration & addition; Neighbourhood
+Centre)`. `find_terms` only matches abbreviations written in capitals and multi-word labels, because single lower-case
+words ("lease", "unit") are too often everyday words.
+
+### 5.3 What the knowledge agent does **not** read, and why
+
+| Not read | Why not | Who reads it instead |
+|---|---|---|
+| `lancedb/memory` (officers' notes, team facts) | Memory is private guidance, never a source: it must not be cited as if it were policy | `merge` appends a labelled `<memory>` block to its own prompt (`graph/build.py:710`) |
+| `plg_records.db` by SQL, `trackers.duckdb` | Counting, summing and listing rows is the data agent's job, with checked, dry-run SQL. The knowledge agent sees records only as graph passages | Data agent (4.3) |
+| `lancedb/entities` table | Written by `plg sync` for tagging, but no runtime code queries it: `resolve_entities` matches graph node names instead | Nothing at runtime |
+| `lancedb-transcripts/` | The agent reads the chunks made from a scan's transcript, not the transcript file | The source viewer (`GET /documents/...`) and later syncs |
+| `categories.json` | Categories answer "what kinds of documents do we have?", a separate specialist | `category_summary` node (no Claude call) and the Library screen |
+| `semantic_layer.json`, `allow_list.json`, `extraction/*.json` | They describe SQL, graph shape and lineage extraction, none of which the knowledge agent does | Section 6 |
+
+### 5.4 Guardrails on what it reads
+
+- Every passage is screened before Claude sees it (`runtime._guarded`): a chunk carrying the ingestion marker gets a
+  warning note, an email still carrying a planted instruction is withheld, and the document is reported as an
+  `injection` event (section 4.1 step 4).
+- A citation of a chunk the run didn't actually retrieve is dropped, and an answer with no surviving citation becomes
+  the fixed "not covered" answer, with no further Claude call. So the agent can only ever cite what it was shown.
+- All its tools are read-only; nothing the knowledge agent reads can change `.plg/`.
+
+## 6. The ontology: each generated file, who reads it, and why
+
+The ontology is PLG's shared vocabulary: what kinds of things exist (tenants, units, policies...), how they may be
+linked, what the coded values and their synonyms are, and what each business term means, version by version. It is
+written by hand in `ontology/` (`plg.yaml` LinkML schema, `vocab/*.yaml` SKOS-style schemes, `glossary.yaml`,
+`semantic.yaml`), checked and compiled by `make ontology` (`scripts/build_ontology.py`) into
+`src/plg/ontology/generated/`, and **committed to git** (CI fails if the two drift). It is not in `.plg/`.
+
+Two rules shape how it is used:
+
+1. **Nothing reads `ontology/*.yaml` at runtime**; every reader loads a generated file. The build validates everything
+   (references, glossary chains, owners, SQL dry runs) *before* writing, so a reader can trust what it loads.
+2. **No generated file is pasted into a prompt.** They are loaded into Python objects once (`load_vocab`,
+   `load_glossary`, `load_semantic_layer`, `load_allow_list`) and code hands Claude only the slice a question needs:
+   one context line, one glossary passage, one SQL binding. `vocab_index.json` alone is 106 KB, roughly 30,000 tokens,
+   almost all of it irrelevant to any one question.
+
+### 6.1 The generated files
+
+| File | Size | Holds |
+|---|---|---|
+| `vocab_index.json` | 106 KB | 11 SKOS-style schemes (application types 5, defect categories 11, document types 17, letter types 5, place types 2, submission document types 19, teams 6, trades 25, unit statuses 4, unit types 5, vendors 3) and 351 normalised labels, synonyms and abbreviations → the concepts they name, glossary terms included (so "LOD" finds both the letter type and `plg:LodTrigger`) |
+| `glossary_index.json` | 15 KB | 23 versions of 19 business terms (`plg:Vacant`, `plg:Arrears`, `plg:OccupancyRate`...): definition, value, effective dates, status current / superseded, source document + quote, owner |
+| `semantic_layer.json` | 8 KB | `as_of_default` (2026-09-30), 8 SQL bindings (one per glossary term version that can be computed), table notes, 3 worked question → SQL examples, 4 known data-quality issues |
+| `allow_list.json` | 14 KB | The 27 node labels and 37 edge rules (33 edge types, each with its allowed source and target labels) the graph may hold |
+| `extraction/supersedes.json`, `overrides.json`, `applies.json` | 2 KB each | JSON Schemas for the edges Haiku may propose, with the allowed endpoint labels per edge type |
+| `models.py` | 52 KB | Pydantic classes generated from the LinkML schema (`GlossaryTerm`, `Trade`, `DefectCategory`, `ApplicationType`...) |
+| `plg.schema.json` | 40 KB | The same classes as one JSON Schema (for tool input/output) |
+| `ontology_card.md` | 9 KB | A compact human-readable summary of the whole ontology |
+
+### 6.2 Who reads which file
+
+| File | Knowledge agent | Data agent | Other specialists | Ingest | Graph | Audit | Build / tests |
+|---|---|---|---|---|---|---|---|
+| `vocab_index.json` | ✓ | ✓ | ✓ defect, doc check | ✓ sync | ✓ spine | ✓ rules | ✓ |
+| `glossary_index.json` (+ `glossary_changes.jsonl`) | ✓ | ✓ | ✓ glossary change | | | ✓ candidates | ✓ evals |
+| `semantic_layer.json` | | ✓ | ✓ glossary change | | | | ✓ `make ontology` |
+| `allow_list.json` | | | | | ✓ spine + GraphWriter | (via GraphWriter) | ✓ |
+| `extraction/*.json` | | | | ✓ lineage | | | ✓ |
+| `models.py` | (types) | (types) | ✓ | ✓ | | ✓ | ✓ |
+| `plg.schema.json`, `ontology_card.md` | | | | | | | ✓ only |
+
+### 6.3 Each file: who reads it and why
+
+**`vocab_index.json` — one set of names and synonyms for everything.** Loaded once per process (`load_vocab`,
+`graph/build.py:246`, `api/app.py:335`).
+
+- *Knowledge agent*: query expansion, the "PLG terms in the question" line and the `doc_types` enum (5.2). Why: the
+  officer's words and the documents' words differ.
+- *Data agent*: the same "PLG terms in the question" line in its per-run context (`agents/data.py:241`). Why: so
+  "NC" or "A&A" in a data question maps to the right codes in SQL.
+- *Defect classification*: `load_taxonomy(vocab)` (`defects/taxonomy.py:54-63`) builds the 11 feedback categories with
+  their team, vendor, default severity and i-EMS flag. Why: a classified defect must route to a real team and vendor.
+- *Document check*: `load_checklists(vocab)` (`doccheck/checklists.py:39,:50`) builds each application type's required
+  documents. Why: what "complete" means for a renewal or an A&A application is ontology, not code.
+- *`plg sync`*: the document type's label in each chunk's context header (`ingest/sync.py:185`) and the 25 trades as
+  taggable entities (`ingest/metadata.py:193`). Why: chunks carry the same labels the agents search with.
+- *Graph spine*: defect category names for `DefectCategory` nodes (`entities/spine.py:69`).
+- *Audit rules*: each trade's allowed unit types for `trade_not_allowed` (`audit/rules.py:65`).
+
+**`glossary_index.json` — what business terms mean, version by version.** Always read with
+`glossary_changes.jsonl` laid over it (`GlossaryChanges.glossary`, `graph/build.py:259-261`), in plg-api and in
+`plg ask` alike.
+
+- *Knowledge agent*: `glossary_definitions` returns every approved version of one term as a citable passage (5.2).
+  Why: "what does vacant mean?" must be answered from the approved definition, with its dates, not from memory.
+- *Data agent*: `get_definition` (`agents/data.py:135`) gives the version in force on the reporting date with its SQL
+  binding, and `run_sql` (`:182`) refuses a query that names a term version not in force on its `as_of`. Why: "how
+  many units were vacant on 30 Sep?" must use the definition in force on that day, and say which one it used.
+- *Glossary change specialist*: `read_change` lists the terms, `propose_change` (`actions/glossary.py:42`) checks the
+  term exists and the new version starts after the current one. Why: a change is a proposal against a known version.
+- *`plg audit`*: `definition_candidates` (`audit/candidates.py:545-556`) finds report and deck figures next to a term
+  whose definition has since been superseded.
+- *CLI and evals*: `plg glossary list | show`; the glossary golden dataset checks every version on a day in force.
+
+**`semantic_layer.json` — how a business term becomes SQL.** Data side only (`load_semantic_layer`,
+`graph/build.py:248`, overlaid with approved changes by `GlossaryChanges.layer`).
+
+- *Data agent*: table notes, worked examples and `as_of_default` go into its system prompt (`agents/data.py:296-306`);
+  the binding SQL comes back from `get_definition`; `layer.warnings` flags known data-quality issues in a result
+  (`:209`). Why: Claude writes better, consistent SQL when the approved formula for "occupancy rate" is given, not
+  re-invented each time.
+- *Glossary change specialist*: dry-runs a proposed SQL binding, or inherits the previous version's
+  (`actions/glossary.py:61-85`).
+- *`make ontology`*: dry-runs every binding against PLG Records before writing (`data/semantic.py:77`).
+- Not the knowledge agent: it answers from text and never runs SQL.
+
+**`allow_list.json` — the graph's shape.** Read only where the graph is written, never at query time.
+
+- *Spine builder* (`entities/spine.py:68`, checks at `:36,:53`) and *`GraphWriter`* (`entities/writer.py:38`, checks at
+  `:66-88`) reject any node with an unknown label and any edge whose type or endpoints aren't permitted. Every
+  `graph/delta/` writer goes through `GraphWriter`: `plg graph lineage`, `plg categorise`, `plg audit` and the memory
+  step's `WORKED_ON` edges. Why: the graph stays loadable into Neptune and the agent's graph tools can trust labels.
+  Because validation happens on the way in, the knowledge agent's graph tools don't need the file.
+
+**`extraction/*.json` — the shape of what Haiku may extract.** Read only by `plg graph lineage`:
+`record_edges_tool` (`ingest/lineage.py:73`) merges the three schemas into Haiku's forced `record_edges` tool, and
+`_allowed_labels` (`:103`) re-checks each proposed endpoint. Why: Haiku can only propose `SUPERSEDES`, `OVERRIDES` and
+`APPLIES` edges between the node kinds the ontology allows, and each must carry a verbatim evidence quote.
+
+**`models.py` — typed access.** Imported wherever a concept is turned into a typed object
+(`vocab.concepts("plg:trades", Trade)`, `GlossaryTerm` in the data agent, glossary tools, audit, CLI, validation).
+`make ontology` also validates the YAML against these classes before writing anything.
+
+**`plg.schema.json` and `ontology_card.md` — for people and checks.** At this commit no runtime code reads either.
+`make ontology` writes them and `tests/test_ontology_artefacts.py` checks them (the card must stay compact and
+current).
+
+### 6.4 Why the graph doesn't replace these files
+
+The entity graph (`graph/spine/` + `graph/delta/`) holds **things and links**: tenant T-10003 holds tenancy
+TA-2024-00451, a newer PLG-POL-003 supersedes v1.0. It has no abbreviations or synonyms, no list of document types, no
+versioned definitions and no SQL. So it can't expand "LOD", fill the `doc_types` enum, define "vacant" on a date or
+compute it. The ontology files hold the **meaning and rules**; the graph holds the **facts**, and its shape is itself
+checked against `allow_list.json`.
+
+## 7. What reads the sources outside `.plg/`
 
 For completeness, the read-only inputs every `.plg/` source is derived from or checked against:
 
@@ -358,13 +539,13 @@ For completeness, the read-only inputs every `.plg/` source is derived from or c
 | `poc-data/sheets/*.xlsx` | `plg sync` → `trackers.duckdb` |
 | `poc-data/docs/TPL-*.docx` | letter templates, read directly by the drafting agent (not indexed separately) |
 | `poc-data/pdfs/submissions/<APP-ID>/*.pdf` | application bundles read directly by the document check (not indexed) |
-| `src/plg/ontology/generated/*` (from `ontology/`) | vocabularies, glossary, semantic layer, graph allow-list |
+| `src/plg/ontology/generated/*` (from `ontology/`) | vocabularies and synonyms (knowledge + data agents, sync tagging, defect routing, document checklists), the versioned glossary (both agents, glossary changes, audit), the semantic layer (data agent only), the graph allow-list and extraction schemas (graph writes only); see section 6 |
 | `poc-data/_master/`, `_report.md` | ground truth for tests and evals only |
 
 Drafts of letters live only in plg-api's memory (`DraftStore`) until proposed; the DuckDB `sqlite` extension is
 downloaded to DuckDB's own cache in your home folder, not `.plg/`.
 
-## 6. Safe to delete? A quick table
+## 8. Safe to delete? A quick table
 
 | Path | Kind | If deleted | Rebuild with | Cost |
 |---|---|---|---|---|
@@ -388,7 +569,7 @@ downloaded to DuckDB's own cache in your home folder, not `.plg/`.
 **Re-index only, keeping people's data:** `uv run plg sync --full` (re-embeds in place, keeps memory, status and
 categories) rather than deleting `lancedb/`.
 
-## 7. Commands and when each source changes
+## 9. Commands and when each source changes
 
 | Command / trigger | Writes | Typical cadence |
 |---|---|---|
@@ -401,12 +582,12 @@ categories) rather than deleting `lancedb/`.
 | plg-api, during a question | `threads.sqlite`, `lancedb/memory` (in the background), `graph/delta/` (WORKED_ON), `questions.jsonl` | every turn |
 | plg-api, on a decision | `outbox/` or `iems/`, `audit.jsonl`, `glossary_changes.jsonl`, `threads.sqlite` | each approval |
 | plg-api, other | `uploads/`, `feedback.jsonl`, `lancedb/memory` (curation), `threads.sqlite` (settings, groups) | as officers use the web app |
-| `plg ask` | nothing: it only reads the index, graph and trackers (no memory, in-memory checkpoints, no Outbox/i-EMS/audit wired in, and it doesn't pass `glossary_changes.jsonl`, so it answers with the git glossary only) | — |
+| `plg ask` | nothing: it only reads the index, graph and trackers (no memory, in-memory checkpoints, no Outbox/i-EMS/audit wired in; it does overlay `glossary_changes.jsonl`, because `build_graph` opens it from `Settings` by default) | — |
 
 The three offline jobs (`sync`, `categorise`, `audit`) share `lancedb.sync.lock`, so only one runs at a time; a second
 one exits with code 1 straight away.
 
-## 8. Formats in one place
+## 10. Formats in one place
 
 | Format | Files | Inspect with |
 |---|---|---|
@@ -417,7 +598,7 @@ one exits with code 1 straight away.
 | JSON | `outbox/`, `iems/`, `categories.json`, `audit/`, transcripts, `upload.json` | any editor; `jq` |
 | JSON Lines (append-only) | `audit.jsonl`, `feedback.jsonl`, `questions.jsonl`, `glossary_changes.jsonl` | `jq -c . .plg/audit.jsonl` |
 
-## 9. Things worth knowing (observations)
+## 11. Things worth knowing (observations)
 
 - **Memory lives in the search index.** It reuses the LanceDB connection and embedder, which is convenient but is the
   reason a "just rebuild the index" instinct is dangerous. The code guards it: `sync --full` never drops tables, and a

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PLG Data Sources Map</title>
-<meta name="documents-commit" content="5c993e7">
+<meta name="documents-commit" content="1d39959">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
@@ -134,6 +134,27 @@ svg.focus .node.on { opacity: 1; }
 svg.focus .edge { opacity: 0.07; }
 svg.focus .edge.on { opacity: 1; stroke-width: 2.6; }
 @media (prefers-reduced-motion: reduce) { .node, .edge { transition: none; } }
+/* ---------- Parts 3-4: what the knowledge agent reads, who reads the ontology ---------- */
+.layers { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); margin-bottom: 14px; }
+.layer { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--runtime); border-radius: 10px; padding: 10px 14px; display: grid; gap: 4px; font-size: 14px; }
+.layer b { font-family: var(--font-display); font-size: 15px; }
+.tbl-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; margin-bottom: 14px; }
+.tbl-wrap:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+table.tbl { border-collapse: collapse; width: 100%; min-width: 820px; font-size: 14px; }
+.tbl th, .tbl td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.tbl tbody tr:last-child > * { border-bottom: 0; }
+.tbl thead th { font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); background: var(--container); }
+.tbl tbody th { font-weight: 500; min-width: 170px; }
+.tbl .sub { font-size: 12px; color: var(--muted); font-weight: 400; }
+.tbl ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.matrix td { text-align: center; white-space: nowrap; }
+.matrix td.y { color: var(--derived); font-weight: 600; background: var(--derived-bg); }
+.example { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin-bottom: 14px; min-width: 0; }
+.example .kicker { font-size: 12px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.example p { margin: 6px 0; }
+.example pre { font-family: var(--font-mono); font-size: 12.5px; margin: 0; overflow-x: auto; white-space: pre; }
+.note { margin: 0; max-width: 95ch; background: var(--accent-soft); border-radius: 10px; padding: 12px 16px; }
+.panel ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
 footer { color: var(--muted); font-size: 13px; }
 </style>
 <style>body{margin:0}</style>
@@ -144,7 +165,7 @@ footer { color: var(--muted); font-size: 13px; }
 <div class="wrap">
   <header>
     <h1>PLG data sources map</h1>
-    <p>What lives in the hidden <code>.plg/</code> folder of the Super-Librarian, how each part is built or filled, and how it connects to <code>poc-data/</code> and the running app. Checked against the code at commit <code>5c993e7</code>; sample counts are from a fresh <code>plg sync</code> of <code>poc-data</code>.</p>
+    <p>What lives in the hidden <code>.plg/</code> folder of the Super-Librarian, how each part is built or filled, and how it connects to <code>poc-data/</code> and the running app. Checked against the code at commit <code>1d39959</code>; sample counts are from a fresh <code>plg sync</code> of <code>poc-data</code>.</p>
   </header>
 
   <section class="block" aria-labelledby="p1">
@@ -176,6 +197,8 @@ footer { color: var(--muted); font-size: 13px; }
         <button class="t primary" id="tour-doc" type="button">Follow a document</button>
         <button class="t" id="tour-approve" type="button">Follow an approval</button>
         <button class="t" id="tour-loop" type="button">Follow the feedback loop</button>
+        <button class="t" id="tour-question" type="button">Follow a knowledge question</button>
+        <button class="t" id="tour-onto" type="button">Follow the ontology</button>
         <button class="t" id="prev" type="button" disabled>Back</button>
         <button class="t" id="next" type="button" disabled>Next</button>
         <button class="t" id="reset" type="button">Show everything</button>
@@ -204,6 +227,99 @@ footer { color: var(--muted); font-size: 13px; }
         <p>A quick way in: <b>plg sync</b>, then <b>lancedb/</b>, then <b>Knowledge agent</b>. That is the core RAG path.</p>
       </aside>
     </div>
+  </section>
+  <section class="block" aria-labelledby="p3">
+    <h2 class="part" id="p3">3. What the knowledge agent reads, and why</h2>
+    <p class="part-intro">The knowledge agent (<code>agents/knowledge.py</code>) is one Claude (Sonnet) tool-use loop that answers policy and "tell me about this tenant" questions and cites every claim. Claude is never handed a whole data file: Python decides what to fetch and passes Claude a few small, labelled pieces, most of them citable.</p>
+    <div class="layers">
+      <div class="layer"><b>Always there</b><span>Fixed system prompt (search first, cite everything, <code>as_of</code> for past dates, the policy prevails), the conversation so far, the tool definitions. Cached between calls.</span></div>
+      <div class="layer"><b>Per run, only if relevant</b><span>"PLG terms in the question" (only the terms found in <code>vocab_index.json</code>) and the list of files the officer attached.</span></div>
+      <div class="layer"><b>Only when Claude calls a tool</b><span>Passages sent as <code>search_result</code> blocks (citable), plus plain notes that are never citable. Each passage is screened for planted instructions first.</span></div>
+    </div>
+    <div class="tbl-wrap" tabindex="0" role="region" aria-label="What the knowledge agent reads, scrolls sideways on small screens">
+      <table class="tbl">
+        <thead><tr><th scope="col">Source</th><th scope="col">Read through</th><th scope="col">What Claude gets</th><th scope="col">Why</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><code>lancedb/chunks</code><br><span class="sub">the Library index</span></th><td><code>search_corpus</code> → <code>expand()</code> → <code>Searcher.search</code>: hybrid FTS + vector, 50 candidates, rerank, top 8</td><td>Up to 8 passages titled with document, version, status, effective dates and section</td><td>The only place policy text lives, and the only thing citations can point at. Filters give documents <b>current today</b> or <b>in force on a date</b> (<code>as_of</code>), and limit doc types.</td></tr>
+          <tr><th scope="row"><code>uploads/index/</code><br><span class="sub">the asker's own uploads</span></th><td>The same <code>search_corpus</code> call, with the officer's upload scope</td><td>Passages titled "(Your upload)"; attached files boosted into up to half of the 8</td><td>Officers ask about their own files. Filtered by owner, so nobody else's uploads appear.</td></tr>
+          <tr><th scope="row">Voyage rerank or <code>models/</code></th><td>Inside <code>Searcher</code></td><td>Nothing directly: it orders the candidates</td><td>Hybrid search finds roughly the right 50; the reranker picks the 8 that answer the question.</td></tr>
+          <tr><th scope="row"><code>graph/spine/</code></th><td><code>resolve_entities</code>, <code>entity_context</code></td><td>Record passages <code>record:&lt;ID&gt;</code>: a tenant, unit or tenancy and its neighbours up to 2 hops</td><td>Facts from PLG Records ("tell me about Golden Leaf") without SQL, citable like a document.</td></tr>
+          <tr><th scope="row"><code>graph/delta/</code> lineage</th><td><code>policy_lineage</code></td><td>One passage <code>lineage:&lt;policy&gt;</code>: versions, supersessions, circular overrides with unit scope and evidence; also the policy stance card</td><td>"Current stance" needs the version in force, what it replaced, and where a circular changes the rule for some units only.</td></tr>
+          <tr><th scope="row"><code>graph/delta/</code> precedents + chunks</th><td><code>find_precedents</code>, then a search filtered on the case's entity IDs</td><td>A note per match (not citable) + the compendium page and emails (citable)</td><td>Matching on trade, NC and issue is structured; the answer must still cite the page.</td></tr>
+          <tr><th scope="row"><code>glossary_index.json</code><br>+ <code>glossary_changes.jsonl</code></th><td><code>glossary_definitions</code>, re-reading the live glossary on every call</td><td>One passage <code>glossary:&lt;concept&gt;</code>: every approved version of that one term, dates, value, source quote, owner</td><td>Business terms have versioned definitions; give the one in force now or on the date asked, cited. An approval applies to the next question.</td></tr>
+          <tr><th scope="row"><code>vocab_index.json</code></th><td><code>expand()</code>, <code>describe_terms()</code>, the <code>doc_types</code> enum</td><td>No passages: the query is rewritten, one context line is added, the tool lists the 17 doc type codes</td><td>Officers write "LOD", documents say "Letter of Demand". Without expansion the search misses. The enum stops invented doc types.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="example">
+      <div class="kicker">Worked example (real output at this commit)</div>
+      <p>Question: <i>When should an LOD be sent for arrears?</i></p>
+      <pre>context line   PLG terms in the question:
+               - "LOD" means Letter of Demand (plg:letter_type/letter-of-demand); Letter of Demand trigger (plg:LodTrigger)
+search query   When should an LOD be sent for arrears? (Letter of Demand; Letter of Demand trigger)</pre>
+    </div>
+    <div class="tbl-wrap" tabindex="0" role="region" aria-label="What the knowledge agent does not read">
+      <table class="tbl">
+        <thead><tr><th scope="col">Not read</th><th scope="col">Why not</th><th scope="col">Read instead by</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><code>lancedb/memory</code></th><td>Memory is private guidance, never a source, so it must not be cited as policy</td><td><code>merge</code>, as a labelled memory block in its prompt</td></tr>
+          <tr><th scope="row"><code>plg_records.db</code> by SQL, <code>trackers.duckdb</code></th><td>Counting and listing rows is the data agent's job, with checked SQL; the knowledge agent sees records only as graph passages</td><td>Data agent</td></tr>
+          <tr><th scope="row"><code>lancedb/entities</code></th><td>Written by <code>plg sync</code>, but no runtime code queries it: entity names are matched on graph nodes</td><td>Nothing at runtime</td></tr>
+          <tr><th scope="row"><code>lancedb-transcripts/</code></th><td>The agent reads the chunks made from a scan, not the transcript file</td><td>Source viewer, later syncs</td></tr>
+          <tr><th scope="row"><code>categories.json</code></th><td>A separate question ("what kinds of documents do we have?")</td><td><code>category_summary</code> node, Library screen</td></tr>
+          <tr><th scope="row"><code>semantic_layer.json</code>, <code>allow_list.json</code>, <code>extraction/*.json</code></th><td>SQL, graph shape and lineage extraction: none of them its job</td><td>See part 4</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="p4">
+    <h2 class="part" id="p4">4. The ontology: who reads each file, and why</h2>
+    <p class="part-intro">PLG's shared vocabulary: what kinds of things exist and how they may link, the coded values and their synonyms, and what each business term means, version by version. Written by hand in <code>ontology/</code>, checked and compiled by <code>make ontology</code> into <code>src/plg/ontology/generated/</code>, committed to git (CI fails on drift). Nothing reads the YAML at runtime, and <b>no generated file is pasted into a prompt</b>: each is loaded into Python once, and code hands Claude only the slice a question needs. <code>vocab_index.json</code> alone is 106 KB, roughly 30,000 tokens.</p>
+    <div class="tbl-wrap" tabindex="0" role="region" aria-label="Who reads which ontology file, scrolls sideways on small screens">
+      <table class="tbl matrix">
+        <thead><tr><th scope="col">File</th><th scope="col">Knowledge agent</th><th scope="col">Data agent</th><th scope="col">Other specialists</th><th scope="col">Ingest</th><th scope="col">Graph writes</th><th scope="col">Audit</th><th scope="col">Build / tests</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><code>vocab_index.json</code></th><td class="y">✓</td><td class="y">✓</td><td class="y">✓ defect, doc check</td><td class="y">✓ sync</td><td class="y">✓ spine</td><td class="y">✓ rules</td><td class="y">✓</td></tr>
+          <tr><th scope="row"><code>glossary_index.json</code></th><td class="y">✓</td><td class="y">✓</td><td class="y">✓ glossary change</td><td></td><td></td><td class="y">✓</td><td class="y">✓ evals</td></tr>
+          <tr><th scope="row"><code>semantic_layer.json</code></th><td></td><td class="y">✓</td><td class="y">✓ glossary change</td><td></td><td></td><td></td><td class="y">✓ dry runs</td></tr>
+          <tr><th scope="row"><code>allow_list.json</code></th><td></td><td></td><td></td><td></td><td class="y">✓ spine + GraphWriter</td><td></td><td class="y">✓</td></tr>
+          <tr><th scope="row"><code>extraction/*.json</code></th><td></td><td></td><td></td><td class="y">✓ lineage</td><td></td><td></td><td class="y">✓</td></tr>
+          <tr><th scope="row"><code>models.py</code></th><td class="y">types</td><td class="y">types</td><td class="y">✓</td><td class="y">✓</td><td></td><td class="y">✓</td><td class="y">✓</td></tr>
+          <tr><th scope="row"><code>plg.schema.json</code>, <code>ontology_card.md</code></th><td></td><td></td><td></td><td></td><td></td><td></td><td class="y">✓ only</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tbl-wrap" tabindex="0" role="region" aria-label="Each ontology file, who reads it and why">
+      <table class="tbl">
+        <thead><tr><th scope="col">File</th><th scope="col">Holds</th><th scope="col">Who reads it, and why</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><code>vocab_index.json</code><br><span class="sub">106 KB</span></th><td>11 schemes (document types 17, trades 25, defect categories 11, submission document types 19, application types, teams, vendors...) and 351 labels, synonyms and abbreviations → concepts, glossary terms included</td><td><ul>
+            <li><b>Knowledge agent</b>: query expansion, the "PLG terms" line, the doc type enum. The officer's words and the documents' words differ.</li>
+            <li><b>Data agent</b>: the same "PLG terms" line, so "NC" maps to the right codes in SQL.</li>
+            <li><b>Defect classification</b>: the 11 categories with team, vendor, severity, i-EMS flag, so a ticket routes to a real team.</li>
+            <li><b>Document check</b>: each application type's required documents.</li>
+            <li><b>plg sync</b>: doc type labels in chunk headers, the 25 trades as tags. <b>Graph spine</b>: defect category names. <b>Audit</b>: each trade's allowed unit types.</li></ul></td></tr>
+          <tr><th scope="row"><code>glossary_index.json</code><br><span class="sub">15 KB</span></th><td>23 versions of 19 business terms: definition, value, dates in force, status, source quote, owner. Always read with <code>glossary_changes.jsonl</code> laid over it</td><td><ul>
+            <li><b>Knowledge agent</b>: <code>glossary_definitions</code>, every approved version of one term, citable.</li>
+            <li><b>Data agent</b>: <code>get_definition</code> gives the version in force on the reporting date; <code>run_sql</code> refuses a term version not in force on its date.</li>
+            <li><b>Glossary change</b>: a proposal must name a known term and start after its current version.</li>
+            <li><b>plg audit</b>: report figures next to a superseded definition. <b>CLI, evals</b>: <code>plg glossary</code>, the glossary dataset.</li></ul></td></tr>
+          <tr><th scope="row"><code>semantic_layer.json</code><br><span class="sub">8 KB</span></th><td>Reporting date 2026-09-30, 8 SQL bindings (one per computable term version), table notes, 3 worked examples, 4 known data-quality issues</td><td><ul>
+            <li><b>Data agent</b>: table notes and examples in its system prompt, a binding's SQL from <code>get_definition</code>, quality warnings on results. The approved formula is given, not re-invented.</li>
+            <li><b>Glossary change</b>: dry-runs a proposed binding or inherits the previous one. <b>make ontology</b>: dry-runs every binding.</li>
+            <li>Not the knowledge agent: it answers from text and never runs SQL.</li></ul></td></tr>
+          <tr><th scope="row"><code>allow_list.json</code><br><span class="sub">14 KB</span></th><td>27 node labels, 37 edge rules (33 edge types with allowed endpoints)</td><td><ul>
+            <li><b>Spine builder</b> and <b>GraphWriter</b> reject unknown labels and forbidden edges. Every <code>graph/delta/</code> write goes through GraphWriter: lineage, categorise, audit, WORKED_ON.</li>
+            <li>Checked on the way in, so the graph tools at question time don't need it.</li></ul></td></tr>
+          <tr><th scope="row"><code>extraction/*.json</code><br><span class="sub">3 × 2 KB</span></th><td>Schemas for SUPERSEDES, OVERRIDES, APPLIES edges with allowed endpoint labels</td><td><ul>
+            <li><b>plg graph lineage</b> only: merged into Haiku's forced <code>record_edges</code> tool and re-checked on each proposed edge, so Haiku can only propose edges the ontology allows.</li></ul></td></tr>
+          <tr><th scope="row"><code>models.py</code><br><span class="sub">52 KB</span></th><td>Pydantic classes generated from the LinkML schema</td><td><ul><li>Typed access wherever a concept becomes an object (<code>Trade</code>, <code>GlossaryTerm</code>...); <code>make ontology</code> validates the YAML against them first.</li></ul></td></tr>
+          <tr><th scope="row"><code>plg.schema.json</code>, <code>ontology_card.md</code></th><td>The classes as one JSON Schema; a compact human summary</td><td><ul><li>No runtime reader at this commit: written by <code>make ontology</code>, checked by <code>tests/test_ontology_artefacts.py</code>.</li></ul></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note"><b>Why the graph doesn't replace these files.</b> The entity graph holds <i>things and links</i> (tenant T-10003 holds tenancy TA-2024-00451; a newer PLG-POL-003 supersedes v1.0). It has no synonyms or abbreviations, no list of document types, no versioned definitions and no SQL, so it can't expand "LOD", fill the doc type enum, define "vacant" on a date or compute it. The ontology holds the meaning and rules; the graph holds the facts, and its shape is itself checked against <code>allow_list.json</code>.</p>
   </section>
   <footer>Companion to <code>plg-data-sources.md</code> in the project files, which has the full detail per source.</footer>
 </div>
@@ -264,8 +380,9 @@ const E = [
   ["lancedb", "audit", "read"], ["audit", "reports", "build"], ["audit", "delta", "build"],
   ["sync", "lock", "build"], ["categorise", "lock", "build"], ["audit", "lock", "build"],
   ["logs", "audit", "read", "below"],
-  ["lancedb", "knowledge", "read"], ["transcripts", "knowledge", "read"], ["spine", "knowledge", "read"], ["delta", "knowledge", "read"],
-  ["models", "knowledge", "read"], ["ontology", "knowledge", "read"], ["categories", "knowledge", "read"],
+  ["lancedb", "knowledge", "read"], ["transcripts", "apiui", "read"], ["spine", "knowledge", "read"], ["delta", "knowledge", "read"],
+  ["models", "knowledge", "read"], ["ontology", "knowledge", "read"],
+  ["ontology", "sync", "read"], ["ontology", "gbuild", "read"], ["ontology", "audit", "read"],
   ["records", "data", "read"], ["trackers", "data", "read"], ["ontology", "data", "read"], ["direct", "approvals", "read"],
   ["reports", "apiui", "read"], ["categories", "apiui", "read"],
   ["memory", "memtable", "write"], ["memory", "delta", "write"],
@@ -281,7 +398,14 @@ const INFO = {
   corpus: { path: "poc-data/ (docs, pdfs, decks, emails, exports/sharepoint_document_listing.json)", what: "The synthetic document corpus: policies, SOPs, circulars, reports, decks, FAQs, templates, minutes, the precedent compendium, one scanned tenancy agreement and 30 Lotus Notes emails. 64 documents.", built: "Hand-made / generated for the POC. Never written by the app.", used: "plg sync reads it through two mocks: SharePointSource (the listing export) and LotusNotesSource (.eml files).", del: "Never delete: it is the source of truth." },
   sheets: { path: "poc-data/sheets/*.xlsx", what: "Eight Excel trackers: rent roll, arrears ageing, inspection tracker, renewals pipeline, vacancy report, trade mix, defect stats, officer task tracker.", built: "Part of the corpus.", used: "Cleaned into trackers.duckdb at the end of every plg sync.", del: "Source of truth." },
   records: { path: "poc-data/plg_records.db (SQLite)", what: "The PLG Records database: tenants, units, tenancies, invoices, inspections, feedback cases, tickets, tasks, applications, staff.", built: "Generated for the POC; always opened read-only.", used: "Data agent SQL (staff table blocked), sign-in personas, entity tagging + the entities table during sync, the graph spine, task ranking, document check, PII masking for traces.", del: "Source of truth." },
-  ontology: { path: "ontology/*.yaml → src/plg/ontology/generated/ (committed)", what: "Vocabularies, the versioned glossary of business terms, the semantic layer (SQL per term version) and the graph allow-list (which node labels and edge types may exist).", built: "make ontology, committed to git. CI fails if generated/ drifts.", used: "Validates every graph write; gives the knowledge agent glossary definitions and query expansion; gives the data agent its SQL bindings. glossary_changes.jsonl is overlaid on it at runtime.", del: "In git, not in .plg/." },
+  ontology: { path: "ontology/*.yaml → src/plg/ontology/generated/ (committed)", what: "Vocabularies, the versioned glossary of business terms, the semantic layer (SQL per term version) and the graph allow-list (which node labels and edge types may exist).", built: "make ontology, committed to git. CI fails if generated/ drifts.", used: "Loaded into Python, never pasted into a prompt. See part 4 below for the full who-reads-what table.", del: "In git, not in .plg/.",
+    reads: [
+      "vocab_index.json (106 KB): knowledge + data agents (synonyms, 'PLG terms' line, doc type enum), plg sync (doc type labels, trade tags), spine (defect categories), defect routing, document checklists, audit rules.",
+      "glossary_index.json + glossary_changes.jsonl: knowledge agent (glossary_definitions), data agent (definition in force on the reporting date), glossary change proposals, plg audit.",
+      "semantic_layer.json: data agent only (SQL per term version, table notes, examples, quality warnings) and glossary change dry runs.",
+      "allow_list.json: spine builder and GraphWriter, on every graph write. extraction/*.json: plg graph lineage (Haiku's tool schema).",
+      "plg.schema.json, ontology_card.md: no runtime reader; written by make ontology and checked by tests.",
+    ] },
   direct: { path: "poc-data/docs/TPL-*.docx · poc-data/pdfs/submissions/<APP-ID>/", what: "Approved letter templates and application submission bundles.", built: "Part of the corpus.", used: "Read directly, not indexed: the drafting agent fills templates into proposed letters; the document check reads a bundle. Both end up as proposals in the approval flow.", del: "Source of truth." },
 
   sync: { path: "uv run plg sync [--full] · src/plg/ingest/sync.py", what: "Incremental ingestion. Skips files whose SHA-256 is unchanged; parses, screens emails for prompt injection, chunks by section with a context header, tags entity IDs, embeds with Voyage, marks superseded versions (never deletes). Then rebuilds the tracker tables.", built: "Run by hand or on a schedule. Takes .plg/lancedb.sync.lock so only one of sync / categorise / audit runs at a time.", used: "Writes lancedb/ (chunks + entities), lancedb-transcripts/ (scans read by Claude once), trackers.duckdb.", del: "—" },
@@ -291,16 +415,25 @@ const INFO = {
   audit: { path: "uv run plg audit · audit/", what: "Finds conflicting statements (Opus judges candidate pairs, quotes must be verbatim), near-duplicates, stale SOPs, superseded definitions, PLG Records rule violations, and gaps from the question and feedback logs.", built: "By hand, periodically. Same lock as sync.", used: "Writes audit/<timestamp>.json and CONFLICTS_WITH / DUPLICATE_OF edges in graph/delta/.", del: "—" },
 
   lancedb: { path: ".plg/lancedb/ (LanceDB) · search/lance.py", what: "Three tables. chunks: 314 passages of 64 documents, each with metadata, entity tags and a 1024-d Voyage vector, plus full-text indexes. entities: 1,919 names of tenants, trades, NCs, staff, towns. memory: every officer's memories and the team-curated facts, examples and SQL.", built: "chunks and entities by plg sync; the category column by plg categorise; memory only by plg-api. Read live by a running plg-api (read_consistency_interval 0), so a sync is visible without a restart.", used: "Knowledge agent's hybrid search + rerank, the source viewer, the search dialog, every offline job.", del: "Do not delete: it also holds memories, which can't be rebuilt. Use plg sync --full to re-index in place." },
-  transcripts: { path: ".plg/lancedb-transcripts/<sha256>.json", what: "Claude's transcript of each image-only PDF (title, fields, text per page). Only one scan in this corpus.", built: "plg sync, the first time it meets a scan.", used: "Every later sync and the source viewer, so each scan is paid for once.", del: "Safe; costs one Claude call per scan at the next full sync." },
+  transcripts: { path: ".plg/lancedb-transcripts/<sha256>.json", what: "Claude's transcript of each image-only PDF (title, fields, text per page). Only one scan in this corpus.", built: "plg sync, the first time it meets a scan.", used: "Every later sync and the source viewer, so each scan is paid for once. The knowledge agent reads the chunks made from it, not this file.", del: "Safe; costs one Claude call per scan at the next full sync." },
   trackers: { path: ".plg/trackers.duckdb · data/trackers.py", what: "The eight workbooks cleaned into 14 typed tables (merged headers flattened, day-first dates, formula columns left out with their formula recorded) plus a _workbooks catalog.", built: "Fully rebuilt at the end of every plg sync, swapped in atomically.", used: "Attached read-only as catalog trackers in the data agent's DuckDB connection. Restart plg-api after a sync to see changes.", del: "Safe; plg sync recreates it at no cost." },
   spine: { path: ".plg/graph/spine/nodes_<Label>.csv + edges.csv", what: "18,209 nodes in 19 labels (letters, inspections, tenancies, invoices, tenants, units...) and 39,594 edges, in Neptune's openCypher bulk-load CSV format.", built: "plg graph build, or automatically on first use. Not refreshed when PLG Records changes.", used: "Loaded with delta/ into an in-memory networkx graph for the knowledge agent's entity, lineage and precedent tools.", del: "Safe; rebuilt automatically." },
   delta: { path: ".plg/graph/delta/ (+ graph/.lock)", what: "Everything added to the graph after the spine, appended only through GraphWriter and validated against the allow-list: policy lineage, document categories, audit conflict and duplicate edges, and WORKED_ON edges from officers' questions.", built: "plg graph lineage, plg categorise, plg audit, and plg-api's memory step.", used: "Read with the spine whenever the graph is opened.", del: "Costly: lineage, categories and audit edges need Claude to recreate, and WORKED_ON history is lost for good." },
-  categories: { path: ".plg/categories.json", what: "Each Library category: name, description, summary and member documents.", built: "plg categorise, written atomically. Documents synced since show as uncategorised.", used: "GET /categories (Library screen) and the category_summary specialist.", del: "Safe; rerun plg categorise (Haiku)." },
+  categories: { path: ".plg/categories.json", what: "Each Library category: name, description, summary and member documents.", built: "plg categorise, written atomically. Documents synced since show as uncategorised.", used: "GET /categories (Library screen) and the category_summary specialist (no Claude call). The knowledge agent itself doesn't read it.", del: "Safe; rerun plg categorise (Haiku)." },
   reports: { path: ".plg/audit/<YYYYMMDDTHHMMSSffffff>.json", what: "One AuditReport per run: conflicts, duplicates, stale documents, superseded definitions, rule violations, gaps. Earlier reports are kept.", built: "plg audit.", used: "GET /audit/reports/latest serves the newest (Library → Audit findings).", del: "Safe; rerun plg audit (Opus)." },
   lock: { path: ".plg/lancedb.sync.lock · ingest/sync.py sync_lock", what: "An empty file that plg sync, plg categorise and plg audit hold an exclusive flock on for their whole run. A second job started meanwhile exits with code 1 at once (SyncRunning) instead of writing to the index at the same time.", built: "Created by the first offline job; the lock itself is released when the job ends, the file stays.", used: "Only by those three commands. plg-api never takes it: it reads the index live and writes only the memory table.", del: "Safe when no job is running; it is recreated." },
   models: { path: ".plg/models/", what: "The fastembed download of the local cross-encoder reranker.", built: "Downloaded on first use, only when PLG_RERANK_BACKEND=local (the default reranker is Voyage's hosted one).", used: "Reranking search results.", del: "Safe; downloaded again." },
 
-  knowledge: { path: "agents/knowledge.py · agents/entities.py · agents/glossary.py", what: "Searches the Library index (plus the officer's own uploads), walks the entity graph, reads glossary definitions, and answers with citations.", built: "—", used: "Reads lancedb/, transcripts, graph spine + delta, categories.json, the ontology + glossary_changes.jsonl, uploads/index/, models/.", del: "—" },
+  knowledge: { path: "agents/knowledge.py · agents/entities.py · agents/glossary.py", what: "Searches the Library index (plus the officer's own uploads), walks the entity graph, reads glossary definitions, and answers with citations.", built: "—", used: "Claude gets a fixed system prompt, the conversation, its tools, and only the terms and attached files that apply. Everything else arrives through tool calls, as small screened passages. See part 3 below.", del: "—",
+    reads: [
+      "lancedb/chunks via search_corpus: hybrid search, rerank, top 8 passages. Why: the only place policy text lives; citations point here. Current documents by default, or in force on a date.",
+      "uploads/index/ via the same search: the asker's own files only.",
+      "graph spine via resolve_entities + entity_context: tenant, unit, tenancy facts as citable record passages, no SQL.",
+      "graph delta via policy_lineage and find_precedents: versions, supersessions, circular overrides; matching past cases.",
+      "glossary_index.json + glossary_changes.jsonl via glossary_definitions: the term's approved versions, re-read on every call.",
+      "vocab_index.json via expand() and the doc type enum: 'LOD' also searches 'Letter of Demand'. No passages.",
+      "Not read: memory (merge uses it, never as a source), PLG Records by SQL and trackers (data agent), the entities table, transcripts, categories.json, semantic layer, allow-list.",
+    ] },
   data: { path: "agents/data.py · data/warehouse.py", what: "Writes and runs one read-only SELECT, checked and dry-run first, using the glossary version in force on the reporting date.", built: "—", used: "Reads PLG Records, trackers.duckdb, the officer's uploaded workbooks, the semantic layer + glossary_changes.jsonl, and approved SQL examples from memory.", del: "—" },
   memory: { path: "memory/ · feedback/curation.py", what: "Loads an officer's notes before a question and learns new ones afterwards (Haiku, in the background). Team facts, corrected answers and verified SQL proposed from feedback wait for a curator.", built: "—", used: "Reads and writes the memory table in lancedb/; adds WORKED_ON edges to graph/delta/.", del: "—" },
   approvals: { path: "graph approval → execute_action · actions/", what: "Letters, i-EMS tickets and glossary changes are only proposed. The pending action is a LangGraph interrupt saved in threads.sqlite; after a human approves, execute_action is the only node with side effects.", built: "—", used: "Writes outbox/ or iems/, one audit.jsonl line per decision, and glossary_changes.jsonl for a definition.", del: "—" },
@@ -394,7 +527,8 @@ function showPanel(id) {
   panel.innerHTML = `<div class="kicker">${esc(KIND_LABEL[kind])}</div><h3>${esc(N[id][4])}</h3>
     <div class="path">${esc(i.path)}</div><p>${esc(i.what)}</p>
     <dl><dt>Built / changed by</dt><dd>${esc(i.built)}</dd><dt>Used by</dt><dd>${esc(i.used)}</dd>
-    ${i.del !== "—" ? `<dt>Safe to delete?</dt><dd>${esc(i.del)}</dd>` : ""}</dl>`;
+    ${i.del !== "—" ? `<dt>Safe to delete?</dt><dd>${esc(i.del)}</dd>` : ""}
+    ${i.reads ? `<dt>Reads, and why</dt><dd><ul>${i.reads.map(r => `<li>${esc(r)}</li>`).join("")}</ul></dd>` : ""}</dl>`;
 }
 function highlight(ids, edgesOn) {
   svg.classList.add("focus");
@@ -455,6 +589,21 @@ const TOURS = {
     [["logs", "audit", "reports"], "plg audit joins both logs by run ID and reports gaps: questions the Library couldn't answer, scored too low, or got a 👎."],
   ]},
 };
+TOURS.question = { name: "Follow a knowledge question", steps: [
+  [["ontology", "knowledge"], "Before Claude starts, Python spots PLG terms in the question using vocab_index.json. Only the terms found go into the run's context, e.g. \"LOD\" means Letter of Demand. The 106 KB file itself never reaches the prompt."],
+  [["lancedb", "models", "knowledge"], "Claude calls search_corpus. The query is expanded with the terms' preferred labels, hybrid search takes 50 candidates from lancedb/chunks, the reranker keeps the best 8. Current documents only, unless Claude asks what was in force on a date."],
+  [["uploads", "knowledge"], "The same search also covers the asker's own uploads, filtered by owner; files attached to this question are boosted."],
+  [["spine", "delta", "knowledge"], "For a tenant or unit, entity_context returns citable record passages from the graph spine. For a policy, policy_lineage reads the lineage edges in delta/: versions, supersessions and circular overrides."],
+  [["ontology", "gchanges", "knowledge"], "For a business term, glossary_definitions reads the glossary with approved changes laid over it, re-read on every call, and returns that one term's versions as a citable passage."],
+]};
+TOURS.onto = { name: "Follow the ontology", steps: [
+  [["ontology"], "ontology/*.yaml is written by hand; make ontology validates it and writes src/plg/ontology/generated/, committed to git. Nothing reads the YAML at runtime."],
+  [["ontology", "sync", "gbuild"], "Ingest: plg sync takes document type labels and the 25 trades from vocab_index.json for chunk headers and tags. The spine builder checks every node and edge against allow_list.json."],
+  [["ontology", "lineage", "delta"], "plg graph lineage builds Haiku's record_edges tool from extraction/*.json, and GraphWriter checks every delta write against allow_list.json."],
+  [["ontology", "knowledge"], "Knowledge agent: vocab_index.json for query expansion and the doc type list; glossary_index.json for citable definitions."],
+  [["ontology", "data", "gchanges"], "Data agent: the glossary version in force on the reporting date plus its SQL from semantic_layer.json, with approved changes overlaid at every run."],
+  [["ontology", "audit"], "plg audit: superseded glossary definitions still quoted in reports, and each trade's allowed unit types for the rule checks."],
+]};
 let tour = null, step = 0;
 const cap = document.getElementById("caption"), lab = document.getElementById("step-label");
 const prev = document.getElementById("prev"), next = document.getElementById("next");
@@ -474,11 +623,13 @@ function stopTour() { tour = null; prev.disabled = next.disabled = true; lab.tex
 document.getElementById("tour-doc").onclick = () => startTour("doc");
 document.getElementById("tour-approve").onclick = () => startTour("approve");
 document.getElementById("tour-loop").onclick = () => startTour("loop");
+document.getElementById("tour-question").onclick = () => startTour("question");
+document.getElementById("tour-onto").onclick = () => startTour("onto");
 prev.onclick = () => { if (tour && step > 0) { step--; showStep(); } };
 next.onclick = () => { if (tour && step < TOURS[tour].steps.length - 1) { step++; showStep(); } };
 document.getElementById("reset").onclick = () => { stopTour(); clearFocus(); };
 </script>
 
-<footer data-documents-commit style="margin:24px 16px;color:var(--muted,#5b6676);font-size:12px">Documents commit: <code>5c993e7</code> (2026-11-30)</footer>
+<footer data-documents-commit style="margin:24px 16px;color:var(--muted,#5b6676);font-size:12px">Documents commit: <code>1d39959</code> (2026-12-02)</footer>
 </body>
 </html>

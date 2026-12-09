@@ -53,6 +53,14 @@ PLG_DATA = [
 # The ER diagrams show only the LinkML model; the card map shows the whole ontology pipeline.
 ONTOLOGY_MODEL = ["ontology/plg.yaml"]
 ONTOLOGY = ["ontology", "src/plg/ontology", "scripts/build_ontology.py"]
+# The data docs also explain what the knowledge agent reads and who reads each ontology file.
+PLG_DATA_DOCS = [
+    *PLG_DATA,
+    "src/plg/agents/knowledge.py",
+    "src/plg/agents/entities.py",
+    "src/plg/agents/glossary.py",
+    *ONTOLOGY,
+]
 
 # Doc (relative to DOCS_DIR) -> the repo paths it describes.
 MAPPING: dict[str, list[str]] = {
@@ -60,9 +68,9 @@ MAPPING: dict[str, list[str]] = {
     "src-plg-overview/architecture-map.html": SRC_PLG,
     "src-plg-overview/super-librarian-architecture-map.html": SRC_PLG,
     "tests-docs/tests-overview.md": TESTS,
-    "plg-data-docs/plg-data-sources.md": PLG_DATA,
-    "plg-data-docs/plg-data-map.html": PLG_DATA,
-    "plg-data-docs/plg-data-map-download.html": PLG_DATA,
+    "plg-data-docs/plg-data-sources.md": PLG_DATA_DOCS,
+    "plg-data-docs/plg-data-map.html": PLG_DATA_DOCS,
+    "plg-data-docs/plg-data-map-download.html": PLG_DATA_DOCS,
     "ontology-docs/ontology-er.md": ONTOLOGY_MODEL,
     "ontology-docs/ontology-er.html": ONTOLOGY_MODEL,
     "ontology-docs/ontology-card-map.html": ONTOLOGY,

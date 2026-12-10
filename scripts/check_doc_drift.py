@@ -62,6 +62,24 @@ PLG_DATA_DOCS = [
     *ONTOLOGY,
 ]
 
+# The web app minus its tests; the web tests doc covers the tests and what they run against.
+WEB_TEST_FILES = [":(glob)web/src/**/*.test.ts", ":(glob)web/src/**/*.test.tsx"]
+WEB = [
+    "web",
+    ":(exclude)web/src/test",
+    ":(exclude)web/e2e",
+    *(":(exclude," + p[2:] for p in WEB_TEST_FILES),
+]
+WEB_TESTS = [
+    *WEB_TEST_FILES,
+    "web/src/test",
+    "web/e2e",
+    "web/vitest.config.mts",
+    "web/playwright.config.ts",
+    "scripts/e2e_server.py",
+    "scripts/record_sse_fixtures.py",
+]
+
 # Doc (relative to DOCS_DIR) -> the repo paths it describes.
 MAPPING: dict[str, list[str]] = {
     "src-plg-overview/src-plg-overview.md": SRC_PLG,
@@ -74,6 +92,9 @@ MAPPING: dict[str, list[str]] = {
     "ontology-docs/ontology-er.md": ONTOLOGY_MODEL,
     "ontology-docs/ontology-er.html": ONTOLOGY_MODEL,
     "ontology-docs/ontology-card-map.html": ONTOLOGY,
+    "web-docs/web-overview.md": WEB,
+    "web-docs/web-architecture-map.html": WEB,
+    "web-docs/web-tests-overview.md": WEB_TESTS,
 }
 
 MD_STAMP = re.compile(

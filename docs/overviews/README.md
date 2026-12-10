@@ -9,6 +9,8 @@ Hand-written guides to the code, for people learning the codebase:
 | `plg-data-docs/` (data sources + data map) | the code that lays out and writes `.plg/` (list in `scripts/check_doc_drift.py`) |
 | `ontology-docs/ontology-er.md` (Mermaid) and `ontology-er.html` (interactive) | `ontology/plg.yaml` |
 | `ontology-docs/ontology-card-map.html` (+ PDF) | `ontology/`, `src/plg/ontology/`, `scripts/build_ontology.py` |
+| `web-docs/web-overview.md` + `web-architecture-map.html` (interactive) | `web/` (its tests excluded) |
+| `web-docs/web-tests-overview.md` | the web tests: `web/src/**/*.test.ts(x)`, `web/src/test/`, `web/e2e/`, their configs, `scripts/e2e_server.py`, `scripts/record_sse_fixtures.py` |
 
 Each doc says which commit it was written against: a `Documents commit: <hash> (<date>)` line under the
 title of a Markdown file, and a `<meta name="documents-commit">` tag plus a footer in an HTML file. The PNGs and the

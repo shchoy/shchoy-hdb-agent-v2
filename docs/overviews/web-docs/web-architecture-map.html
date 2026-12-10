@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Super-Librarian Web App Map</title>
+<meta name="documents-commit" content="0b46218">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: a layered diagram of web/ (browser shell → screens → answer cards → client code → BFF on the Node server → plg-api) with a tooling column, a detail panel and guided tours */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --fg: #17202b; --muted: #5b6676; --line: #c9d0da; --edge: #8a95a5;
+  --accent: #d9670f; --accent-soft: #fde9d6;
+  --serve: #2f6fd0; --serve-bg: #e5eefc;
+  --graph: #d9670f; --graph-bg: #fdeedd;
+  --spec: #b04a8f; --spec-bg: #f8e4f1;
+  --engine: #1f8a70; --engine-bg: #dcf2ea;
+  --store: #5e6a7b; --store-bg: #e9ecf1;
+  --offline: #6b4fc8; --offline-bg: #ece7fb;
+  --cross: #a07a00; --cross-bg: #fbf1cf;
+  --container: #fbfbfc;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f141b; --surface: #17202b; --fg: #e6ebf2; --muted: #9aa6b6; --line: #2d3a4a; --edge: #6d7b8e;
+  --accent: #ff9a45; --accent-soft: #3a2a1b;
+  --serve: #7eaaf2; --serve-bg: #1a2a45;
+  --graph: #ff9a45; --graph-bg: #3a2817;
+  --spec: #e389c4; --spec-bg: #3a1d31;
+  --engine: #5dcfac; --engine-bg: #143529;
+  --store: #a9b4c3; --store-bg: #232c38;
+  --offline: #a993f2; --offline-bg: #29224a;
+  --cross: #e6c04f; --cross-bg: #3a3116;
+  --container: #131a23; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f141b; --surface: #17202b; --fg: #e6ebf2; --muted: #9aa6b6; --line: #2d3a4a; --edge: #6d7b8e;
+  --accent: #ff9a45; --accent-soft: #3a2a1b;
+  --serve: #7eaaf2; --serve-bg: #1a2a45;
+  --graph: #ff9a45; --graph-bg: #3a2817;
+  --spec: #e389c4; --spec-bg: #3a1d31;
+  --engine: #5dcfac; --engine-bg: #143529;
+  --store: #a9b4c3; --store-bg: #232c38;
+  --offline: #a993f2; --offline-bg: #29224a;
+  --cross: #e6c04f; --cross-bg: #3a3116;
+  --container: #131a23; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1500px; margin: 0 auto; padding-block: 28px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 20px; }
+header h1 { font-family: var(--font-display); font-size: clamp(1.6rem, 3vw, 2.2rem); margin: 0 0 6px; text-wrap: balance; letter-spacing: -0.01em; }
+header p { margin: 0; color: var(--muted); max-width: 70ch; }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 14px; border-radius: 4px; border: 2px solid; display: inline-block; }
+
+.tour { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 10px; }
+.tour-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button { font: inherit; font-size: 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); padding: 7px 12px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:focus-visible, .node:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+:root[data-theme="dark"] button.primary { color: #1a1208; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) button.primary { color: #1a1208; } }
+button[disabled] { opacity: 0.45; cursor: default; }
+.step-label { font-family: var(--font-display); font-weight: 600; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.caption { margin: 0; min-height: 3.1em; max-width: 95ch; }
+
+.main { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1280px) { .main { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; } }
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; min-width: 0; }
+.diagram svg { display: block; width: 100%; min-width: 920px; height: auto; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+@media (min-width: 1280px) { .panel { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); max-height: calc(100vh - 32px); overflow-y: auto; } }
+.panel .kicker { font-size: 12px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.panel h2 { font-family: var(--font-display); font-size: 1.35rem; margin: 2px 0 2px; }
+.panel .path { font-family: var(--font-mono); font-size: 13px; color: var(--accent); word-break: break-word; }
+.panel p { margin: 10px 0; }
+.panel ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+.panel li { font-size: 14px; }
+.panel li b { font-family: var(--font-mono); font-weight: 500; font-size: 12.5px; }
+.panel .links { margin-top: 14px; display: grid; gap: 6px; }
+.panel .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.panel .chip { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; border-width: 1.5px; }
+.chip.g-serve { background: var(--serve-bg); border-color: var(--serve); }
+.chip.g-graph { background: var(--graph-bg); border-color: var(--graph); }
+.chip.g-spec { background: var(--spec-bg); border-color: var(--spec); }
+.chip.g-engine { background: var(--engine-bg); border-color: var(--engine); }
+.chip.g-store { background: var(--store-bg); border-color: var(--store); }
+.chip.g-offline { background: var(--offline-bg); border-color: var(--offline); }
+.chip.g-cross { background: var(--cross-bg); border-color: var(--cross); }
+.panel .role { display: inline-block; margin-top: 8px; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+
+/* SVG styling */
+.lane-label { font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; fill: var(--muted); }
+.container { fill: var(--container); stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.node { cursor: pointer; transition: opacity 0.25s; }
+.node rect { stroke-width: 2; transition: stroke-width 0.2s; }
+.node text { font-family: var(--font-body); fill: var(--fg); pointer-events: none; }
+.node .t { font-size: 13.5px; font-weight: 600; }
+.node .s { font-size: 11px; fill: var(--muted); font-family: var(--font-mono); }
+.node:hover rect, .node.selected rect { stroke-width: 3.5; }
+.edge { fill: none; stroke: var(--edge); stroke-width: 1.6; transition: opacity 0.25s, stroke 0.25s; }
+.edge.dashed { stroke-dasharray: 5 4; }
+.dim .node:not(.on) { opacity: 0.22; }
+.dim .edge:not(.on) { opacity: 0.12; }
+.edge.on { stroke: var(--accent); stroke-width: 2.6; }
+.node.on rect { stroke-width: 3.5; }
+.flowdot { fill: var(--accent); }
+.g-serve rect { fill: var(--serve-bg); stroke: var(--serve); }
+.g-graph rect { fill: var(--graph-bg); stroke: var(--graph); }
+.g-spec rect { fill: var(--spec-bg); stroke: var(--spec); }
+.g-engine rect { fill: var(--engine-bg); stroke: var(--engine); }
+.g-store rect { fill: var(--store-bg); stroke: var(--store); }
+.g-offline rect { fill: var(--offline-bg); stroke: var(--offline); }
+.g-cross rect { fill: var(--cross-bg); stroke: var(--cross); }
+.note { font-family: var(--font-body); font-size: 11.5px; fill: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .node, .edge { transition: none; } .flowdot { display: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Super-Librarian web app map</h1>
+    <p>How the parts of <code>web/</code> fit together: the screens and the app shell in the browser, the BFF on the Node server, and the Python <code>plg-api</code> behind it. Click any box to see what it does and light up what it connects to. Use a tour to watch a question, an approval or a page load move through the app step by step.</p>
+  </header>
+
+  <div class="legend" aria-label="Colour key">
+    <span><i style="background:var(--graph-bg);border-color:var(--graph)"></i>App shell (sidebar, shared state)</span>
+    <span><i style="background:var(--serve-bg);border-color:var(--serve)"></i>Screens (one per page)</span>
+    <span><i style="background:var(--spec-bg);border-color:var(--spec)"></i>Under an answer</span>
+    <span><i style="background:var(--engine-bg);border-color:var(--engine)"></i>Shared client code</span>
+    <span><i style="background:var(--store-bg);border-color:var(--store)"></i>Node server (BFF)</span>
+    <span><i style="background:var(--offline-bg);border-color:var(--offline)"></i>Python backend</span>
+    <span><i style="background:var(--cross-bg);border-color:var(--cross)"></i>Build, tests, tooling</span>
+  </div>
+
+  <section class="tour" aria-label="Guided tours">
+    <div class="tour-buttons">
+      <button id="tour-ask" class="primary" type="button">Follow a question</button>
+      <button id="tour-approve" type="button">Follow an approval</button>
+      <button id="tour-load" type="button">Follow a page load</button>
+      <button id="prev" type="button" disabled>Back</button>
+      <button id="next" type="button" disabled>Next</button>
+      <button id="reset" type="button">Show everything</button>
+    </div>
+    <div class="step-label" id="step-label">Overview</div>
+    <p class="caption" id="caption" aria-live="polite">Everything above the grey band runs in the officer's browser and only ever calls relative /api/… URLs. The grey band is the BFF on the Node server: the one place that knows who is signed in and where plg-api lives. The purple band is the Python backend. The yellow column is how the app is typed, built and tested.</p>
+  </section>
+
+  <div class="main">
+    <div class="diagram" tabindex="0" aria-label="Web app diagram, scrolls sideways on small screens">
+      <svg id="svg" viewBox="0 0 1240 708" role="img" aria-labelledby="svg-title">
+        <title id="svg-title">Layered architecture of the Super-Librarian web app</title>
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--edge)"></path>
+          </marker>
+          <marker id="arrow-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path>
+          </marker>
+        </defs>
+        <g id="bg"></g>
+        <g id="edges"></g>
+        <g id="nodes"></g>
+        <circle id="dot" class="flowdot" r="5" opacity="0"></circle>
+      </svg>
+    </div>
+
+    <aside class="panel" id="panel" aria-live="polite">
+      <div class="kicker">Click a box</div>
+      <h2>Pick any part of the map</h2>
+      <p>Each box is a file or folder in <code>web/</code> (or, in purple, the backend it talks to). Its details show here: what it is for, the files inside, and its role in the app.</p>
+      <p>A quick way in: start with <b>Ask</b>, then <b>runClient.ts</b>, <b>BFF routes</b> and <b>plg-api client</b>, then back up through <b>events.ts</b>. That is the path of every question.</p>
+    </aside>
+  </div>
+</div>
+
+<footer data-documents-commit style="margin:24px 16px;color:var(--muted,#5b6676);font-size:12px">Documents commit: <code>0b46218</code> (2026-12-09)</footer>
+<script>
+const N = {
+  // id: [x, y, w, h, group, title, sub]
+  settingsctx:[30, 58, 170, 52, "graph", "SettingsRoot", "SettingsContext.tsx"],
+  appshell: [224, 58, 170, 52, "graph", "AppShell", "shell/AppShell.tsx"],
+  sidebar:  [418, 58, 170, 52, "graph", "Sidebar lists", "groups · pins · rows"],
+  search:   [612, 58, 170, 52, "graph", "Search dialog", "SearchDialog.tsx"],
+  shellctx: [806, 58, 170, 52, "graph", "ShellContext", "refresh · open"],
+
+  signin:   [30, 162, 110, 52, "serve", "Sign in", "/sign-in"],
+  ask:      [152, 162, 110, 52, "serve", "Ask", "/ AskScreen"],
+  approvals:[274, 162, 110, 52, "serve", "Approvals", "/approvals"],
+  library:  [396, 162, 110, 52, "serve", "Library", "/library"],
+  memory:   [518, 162, 110, 52, "serve", "Memory", "/memory"],
+  tasks:    [640, 162, 110, 52, "serve", "Tasks", "/tasks"],
+  doccheck: [762, 162, 110, 52, "serve", "Doc check", "/doc-check"],
+  settings: [884, 162, 110, 52, "serve", "Settings", "/settings"],
+
+  answertext:[30, 266, 100, 52, "spec", "Answer text", "AnswerText"],
+  sources:  [138, 266, 100, 52, "spec", "Sources", "SourcesPanel"],
+  reasoning:[246, 266, 100, 52, "spec", "Reasoning", "SQL steps"],
+  stance:   [354, 266, 100, 52, "spec", "Policy stance", "StanceCard"],
+  resultcards:[462,266, 100, 52, "spec", "Result cards", "3 kinds"],
+  draft:    [570, 266, 100, 52, "spec", "Draft letter", "DraftPreview"],
+  injection:[678, 266, 100, 52, "spec", "Injection", "InjectionAlert"],
+  approvalcard:[786,266,100, 52, "spec", "Approval", "ActionCard"],
+  actions:  [894, 266, 100, 52, "spec", "Answer bar", "AnswerActions"],
+
+  runclient:[30, 370, 172, 52, "engine", "runClient.ts", "createThread · startRun"],
+  events:   [223, 370, 172, 52, "engine", "events.ts", "SSE parser + zod"],
+  uploadsjs:[416, 370, 172, 52, "engine", "uploads.ts", "XHR with progress"],
+  libsettings:[609,370, 172, 52, "engine", "settings.ts", "values · cookie parse"],
+  tokens:   [802, 370, 172, 52, "engine", "Design tokens", "globals.css · Card"],
+
+  pages:    [30, 500, 190, 52, "store", "Pages & layouts", "(shell)/layout · page"],
+  session:  [240, 500, 170, 52, "store", "Session", "lib/server/session"],
+  bff:      [430, 500, 200, 52, "store", "BFF routes", "src/app/api/** (35)"],
+  plgclient:[650, 500, 190, 52, "store", "plg-api client", "lib/server/plg-api"],
+  serversettings:[860,500,135, 52, "store", "Settings cookie", "server/settings"],
+
+  stores:   [230, 624, 180, 52, "offline", "Stores", ".plg/ (threads, index…)"],
+  graph:    [440, 624, 180, 52, "offline", "Agent graph", "runs.py · graph/"],
+  plgapi:   [650, 624, 190, 52, "offline", "plg-api", "src/plg/api/app.py"],
+
+  openapi:  [1035, 60, 185, 56, "cross", "API types", "openapi.json → schema.d.ts"],
+  checkbundle:[1035,148,185, 56, "cross", "Bundle check", "check-bundle.mjs"],
+  vitest:   [1035, 236, 185, 56, "cross", "Vitest + MSW", "src/**/*.test.ts(x)"],
+  recorder: [1035, 324, 185, 56, "cross", "SSE fixtures", "record_sse_fixtures.py"],
+  playwright:[1035,412, 185, 56, "cross", "Playwright e2e", "e2e/*.spec.ts"],
+  e2eserver:[1035, 500, 185, 56, "cross", "e2e plg-api", "scripts/e2e_server.py"],
+  ci:       [1035, 588, 185, 56, "cross", "CI", "web + e2e jobs"],
+};
+
+const SCREENS = ["signin","ask","approvals","library","memory","tasks","doccheck","settings"];
+const CARDS = ["answertext","sources","reasoning","stance","resultcards","draft","injection","approvalcard","actions"];
+const E = [
+  ["settingsctx","appshell","h"],["appshell","sidebar","h"],
+  ...SCREENS.filter(s => s !== "signin").map(s => ["appshell", s, "v"]),
+  ...CARDS.map(c => ["ask", c, "v"]),
+  ["approvals","approvalcard","v"],
+  ["ask","runclient","v"],["ask","events","v"],["ask","uploadsjs","v"],["libsettings","settingsctx","u"],
+  ["runclient","bff","v"],["uploadsjs","bff","v"],
+  ["pages","session","h"],["session","bff","h"],["bff","plgclient","h"],["plgclient","serversettings","h"],
+  ["plgclient","plgapi","v"],["plgapi","graph","l"],["graph","stores","l"],
+  ["recorder","vitest","u","dashed"],["e2eserver","playwright","u","dashed"],
+];
+
+const INFO = {
+  settingsctx: ["App shell", "src/app/shell/SettingsContext.tsx", "SettingsRoot holds the officer's settings for every signed-in screen. It starts from the cookie copy the server rendered with, then a background GET /api/settings picks up changes made in another browser. save() applies a change at once and PATCHes it; requests are queued so the last save wins. Sidebar folds are saved together after 800 ms.", [["useSettings()","settings, save(changes), forget() at sign-out"],["SAVE_TOGETHER_MS","800 ms debounce for folds"]], "Personalisation"],
+  appshell: ["App shell", "src/app/shell/AppShell.tsx", "The frame around every signed-in screen: product name, New conversation, Search, the foldable Workspace nav with a red approvals count, Pinned, Groups, Recent conversations and the footer. Drag and drop, Ctrl/⌘K search, Ctrl/⌘B hide. Below 48rem it becomes a focus-trapped drawer.", [["AppShell.tsx","layout, nav, lists, drag and drop, shortcuts"],["Footer.tsx","name, Settings, Sign out"],["SidebarEdge.tsx","drag or step the sidebar width (14–28 rem)"],["FoldButton.tsx · Tooltip.tsx · icons.tsx","shared controls"]], "Shell"],
+  sidebar: ["App shell", "shell/GroupSection.tsx · ConversationItem.tsx · menu.ts", "The conversation lists: groups (rename, pin, move up/down, delete), Recent conversations at its saved place among the groups, and one row per conversation with its Options menu (rename, pin, move to group, delete).", [["GroupSection.tsx","a group, and the fixed Recent group"],["ConversationItem.tsx","one conversation and its menu"],["menu.ts","menu keys, moveThread, setPinned, drag types"]], "Shell"],
+  search: ["App shell", "shell/SearchDialog.tsx · SourceDialog.tsx", "The Ctrl/⌘K dialog: one combobox over six groups of results from /api/search (conversations, documents, my uploads, approvals, decisions, memories). A conversation opens at the matching turn; a document opens in the source viewer at the match.", [["SearchDialog.tsx","combobox + listbox, debounced 120 ms"],["SourceDialog.tsx","a document result over the screen"]], "Shell"],
+  shellctx: ["App shell", "src/app/shell/ShellContext.tsx", "How screens talk to the sidebar: useShell().refresh() reloads the conversation list and approvals count after a run or a decision; useConversationControl lets the sidebar open or start a conversation on the Ask screen.", [], "Shell"],
+
+  signin: ["Screen", "src/app/sign-in/", "Proof-of-concept sign-in: lists the personas plg-api knows and POSTs the chosen staff ID to /api/session, which sets an httpOnly cookie. Outside the shell.", [["page.tsx","server component, lists personas"],["SignInForm.tsx","the picker"]], "Page"],
+  ask: ["Screen", "src/app/AskScreen.tsx", "The chat and the heart of the app. Sends questions, reads the event stream and turns each event into UI, reconnects with Last-Event-ID, Stop, follows the answer as it grows, reopens history and scales its text from the settings.", [["AskScreen.tsx","the switch over event types, reconnect, Stop"],["Welcome.tsx","starter prompts by role"],["Attachments.tsx","paperclip and dropped files"],["ask.module.css","the chat's styles"]], "Screen"],
+  approvals: ["Screen", "src/app/approvals/", "The inbox: pending actions across every conversation, each opening the shared ActionCard (letters, i-EMS tickets, glossary changes: approve, edit as a diff, reject with a reason), then the audit trail of decisions already made.", [["ApprovalsScreen.tsx","the list and audit trail"],["ActionCard.tsx","preview + decision forms, shared with the chat"]], "Screen"],
+  library: ["Screen", "src/app/library/", "Three tabs: Categories (from plg categorise), Audit findings (conflicts, duplicates, stale documents, gaps from plg audit) and My documents (the officer's own uploads).", [["LibraryScreen.tsx","tabs and categories"],["AuditFindings.tsx","the latest audit report"],["MyDocuments.tsx","space meter, upload, rename, delete"]], "Screen"],
+  memory: ["Screen", "src/app/memory/", "The officer's own memories, with where each came from, edit and forget; curators also see team facts, corrected answers and SQL examples waiting for approval.", [["MemoryScreen.tsx","own memories"],["CuratorQueue.tsx","proposals from answer feedback"]], "Screen"],
+  tasks: ["Screen", "src/app/tasks/TasksScreen.tsx", "Top tasks ranked by urgency × impact, with an officer picker for team leads and a choice of 5, 10, 20 or 50.", [], "Screen"],
+  doccheck: ["Screen", "src/app/doc-check/DocCheckScreen.tsx", "Pick an application with a submission bundle; it opens a new conversation that asks whether it is complete, then shows the checklist card and the notice.", [], "Screen"],
+  settings: ["Screen", "src/app/settings/SettingsScreen.tsx", "Appearance (Light/Dark/System, five colour schemes) and Conversation text (size steps, font, live preview). Saved per officer in plg-api, so they follow the officer to any browser.", [], "Screen"],
+
+  answertext: ["Under an answer", "src/app/AnswerText.tsx", "Renders the streamed answer as markdown (react-markdown). Splits it at ## headings into labelled sections for multi-part answers, and a rehype plugin turns each [n] outside code into a citation button named after its source.", [], "Card"],
+  sources: ["Under an answer", "SourcesPanel.tsx · SourceViewer.tsx", "Opened by a [n] marker: the answer's policy stances, then each source with its quote. Open source loads the document and highlights the cited span. A side column on wide screens, a bottom sheet on phones.", [["SourcesPanel.tsx","the list of sources"],["SourceViewer.tsx","the document with the span highlighted"]], "Card"],
+  reasoning: ["Under an answer", "src/app/ReasoningPanel.tsx", "In Show steps for a data answer: each query's plan, as-of date, SQL with Copy, rejection reason, glossary definitions used, warnings, a result table and a CSV export guarded against spreadsheet formula injection.", [], "Card"],
+  stance: ["Under an answer", "src/app/PolicyStanceCard.tsx", "Where a policy stands: the version in force, superseded versions struck through, and circulars overriding a clause with their scope and evidence.", [], "Card"],
+  resultcards: ["Under an answer", "ClassificationCard · DocCheckCard · TaskList", "Cards for structured results: a defect classification (category, severity, SLA, confidence), a document checklist (✓/✗/–), a ranked task table. Built on the shared Card, Badge and TableScroll.", [["ClassificationCard.tsx","classification event"],["DocCheckCard.tsx","doc_check event"],["TaskList.tsx","tasks event"],["Card.tsx","Card, Badge, TableScroll"]], "Card"],
+  draft: ["Under an answer", "DraftPreview.tsx · LetterFrame.tsx", "A drafted letter in a sandboxed iframe with no scripts, its unfilled slots, personal-data flags and a DOCX download. Nothing is sent from here.", [], "Card"],
+  injection: ["Under an answer", "src/app/InjectionAlert.tsx", "A role=alert above the answer when the officer's message or a document carried planted instructions. Rule names in plain words; excerpts shown as inert text.", [], "Safety"],
+  approvalcard: ["Under an answer", "ApprovalCard.tsx → approvals/ActionCard.tsx", "An action the answer proposed, waiting in the chat as an Awaiting approval card. It wraps the same ActionCard as the inbox, so the rules for who may approve or edit live in one place. A decision resumes the thread and shows the outcome.", [], "Human in the loop"],
+  actions: ["Under an answer", "AnswerActions.tsx · TraceLink.tsx · copyText.ts", "The action bar ending each answer (an ARIA toolbar): Copy with sources, 👍 / 👎 with a correction or team fact, and View trace for developers.", [["AnswerActions.tsx","toolbar and feedback form"],["copyText.ts","answer as plain text"],["TraceLink.tsx","LangSmith trace via the BFF's redirect"]], "Feedback"],
+
+  runclient: ["Shared client code", "src/app/runClient.ts", "Browser helpers for starting runs through the BFF: createThread(), startRun(thread, message, attachments), the sessionStorage keys that let a refresh or another screen hand a conversation to Ask, and the wording for error statuses.", [], "Lib"],
+  events: ["Shared client code", "src/lib/events.ts", "Types re-exported from the generated schema, a zod schema for every run event with a compile-time check that it equals the OpenAPI type, and parseRunEvents(): the SSE parser (any line endings, heartbeats, frames split across chunks). A bad frame throws.", [], "Lib"],
+  uploadsjs: ["Shared client code", "src/app/uploads.ts", "Uploads into the officer's private library through /api/uploads with XMLHttpRequest, so progress is real. ACCEPT lists the file types; at most 5 per question.", [], "Lib"],
+  libsettings: ["Shared client code", "src/lib/settings.ts", "The settings' defaults and allowed values (themes, text sizes, fonts, colour schemes, sidebar limits and folds), parsing with a per-setting fallback, and the attributes that scale the conversation's text. Used by server and browser.", [], "Lib"],
+  tokens: ["Shared client code", "globals.css · Card.tsx · card.module.css", "Design tokens: every colour role a light-dark() pair, five colour schemes that set only the primary roles, type and spacing scales, chat text scaling. Screens use only the tokens.", [], "Style"],
+
+  pages: ["Node server", "src/app/layout.tsx · (shell)/layout.tsx · page.tsx", "Server components. The root layout renders data-theme and data-color-scheme from the settings cookie copy, so the first paint is right with no script. The (shell) layout finds the signed-in officer or redirects to /sign-in, then wraps the page in SettingsRoot and AppShell.", [["layout.tsx","root HTML, self-hosted font, theme attributes"],["(shell)/layout.tsx","sign-in check, shell"],["(shell)/*/page.tsx","one per screen"]], "Page"],
+  session: ["Node server", "src/lib/server/session.ts", "The mock session: the chosen staff ID in an httpOnly plg_user cookie. currentUser() for server components (cookie → plg-api /me), sessionStaffId() for route handlers.", [], "BFF"],
+  bff: ["Node server", "src/app/api/**/route.ts", "35 route handlers, all the same shape: staff ID from the cookie (else 401), zod-validate the body, call one plg-api client function, relay plg-api's status and body (or 502). SSE routes stream straight through.", [["threads/[id]/runs","ask (SSE)"],["threads/[id]/runs/latest","reconnect with Last-Event-ID (SSE)"],["threads/[id]/resume","approve, edit, reject (SSE)"],["session · settings","sign-in and the settings cookie copy"],["uploads, documents, search, …","one per screen's needs"]], "BFF"],
+  plgclient: ["Node server", "src/lib/server/plg-api.ts", "The only code that talks to plg-api: an openapi-fetch client typed from schema.d.ts, about 40 functions (one per endpoint), each adding X-PLG-User. relaySse() passes streams through with no-buffering headers. Imports server-only, so the browser can never bundle it.", [], "BFF"],
+  serversettings: ["Node server", "src/lib/server/settings.ts", "currentSettings() reads the plg_settings cookie copy for server components; setSettingsCookie() rewrites it after sign-in and every successful save, clearSettingsCookie() at sign-out.", [], "BFF"],
+
+  plgapi: ["Python backend", "src/plg/api/app.py", "FastAPI with every endpoint the BFF calls. Trusts X-PLG-User because only the BFF sends it, over loopback. Its OpenAPI document (with every SSE event schema) is what the web app's types are generated from.", [], "Backend"],
+  graph: ["Python backend", "src/plg/runs.py · src/plg/graph/", "stream_run runs the LangGraph agent graph and turns it into numbered events: node, token, citation, sql_trace, draft, proposed_action, done … These are exactly the events the Ask screen renders.", [], "Backend"],
+  stores: ["Python backend", ".plg/ (threads.sqlite, lancedb, outbox, audit…)", "Conversations, settings, groups and pins live in threads.sqlite; documents in LanceDB; approved actions in the outbox and audit log. The web app holds none of this itself.", [], "Backend"],
+
+  openapi: ["Build", "web/openapi.json · src/lib/api/schema.d.ts", "npm run gen:api runs plg openapi and openapi-typescript. CI regenerates both and fails if they changed, so the front end can't drift from the back end unnoticed.", [], "Tooling"],
+  checkbundle: ["Build", "web/scripts/check-bundle.mjs", "After next build, scans the browser bundles for ANTHROPIC, sk-ant, LANGSMITH, PLG_API_URL, 127.0.0.1:8000 and X-PLG-User, and fails if any leaked.", [], "Tooling (safety)"],
+  vitest: ["Tests", "src/**/*.test.ts(x) · src/test/", "432 component and BFF tests. Components are rendered in the real shell and asserted on by role and text; BFF handlers are called with a NextRequest. MSW stands in for the network and fails on any request a test didn't expect.", [["src/test/msw.ts","the one MSW server and defaults"],["src/test/sse.ts","fixture() + sseResponse()"],["src/test/shell.tsx","inShell(screen)"]], "Tests"],
+  recorder: ["Tests", "scripts/record_sse_fixtures.py → src/test/fixtures/", "Records real SSE streams and JSON replies from the in-process Python API (corpus synced, Claude scripted) into the fixtures the Vitest tests replay. Re-run when the stream changes.", [], "Tests"],
+  playwright: ["Tests", "web/e2e/ · playwright.config.ts", "61 browser tests: journeys across screens and two browsers, settings and first paint, and axe WCAG 2.1 A/AA checks in light, dark and phone sizes.", [["journeys.spec.ts","ask, cite, approve, upload, group, pin, search"],["settings.spec.ts","appearance, sidebar, first paint"],["accessibility.spec.ts","axe on every screen and state"]], "Tests"],
+  e2eserver: ["Tests", "scripts/e2e_server.py", "A real plg-api on :8100 with a replaying scripted Claude over the synced corpus and scratch stores, so e2e tests drive the whole system with no API keys.", [], "Tests"],
+  ci: ["Build", ".github/workflows/ci.yml", "web job: gen:api + drift check, typecheck, lint, test, build, check:bundle. e2e job: Playwright Chromium in 2 shards, report uploaded on failure.", [], "Tooling"],
+};
+
+const TOURS = {
+  ask: [
+    [["ask","runclient"], "1. The officer presses Enter", "AskScreen creates the conversation if it is new, then startRun() POSTs the question to /api/threads/{id}/runs. The thread ID goes into sessionStorage so a refresh can reattach."],
+    [["runclient","bff","session"], "2. The BFF", "The route handler reads the staff ID from the httpOnly session cookie (401 without one) and checks the body with zod."],
+    [["bff","plgclient","plgapi"], "3. On to plg-api", "plg-api.ts adds X-PLG-User and forwards the question. The browser never learns plg-api's address."],
+    [["plgapi","graph","stores"], "4. The agent runs", "plg-api starts the LangGraph run in the background and streams numbered events: node, token, citation, sql_trace, …"],
+    [["plgapi","plgclient","bff","runclient","events"], "5. The stream comes back", "relaySse() passes the SSE body straight through with no-buffering headers. In the browser, parseRunEvents() splits it into frames and zod-validates each one."],
+    [["ask","events","answertext","sources","reasoning","stance"], "6. Render as events arrive", "node events drive the status line, tokens grow the answer, citations become [n] buttons and fill the sources panel, SQL traces fill Show steps."],
+    [["ask","actions","appshell","shellctx"], "7. Done", "The done event carries the run ID: the answer gets Copy, 👍 / 👎 and (for developers) View trace, and the sidebar refreshes its titles and approvals count."],
+  ],
+  approve: [
+    [["graph","plgapi","plgclient","bff"], "1. An action is proposed", "A specialist drafted a letter: the graph pauses at its approval interrupt and the stream carries proposed_action and interrupt events."],
+    [["ask","approvalcard"], "2. It waits in the chat", "The Ask screen shows an Awaiting approval card under the answer. Someone who can't approve sees who it was sent to."],
+    [["appshell","approvals","approvalcard"], "3. And in the inbox", "The sidebar counts it in red on Approvals. The inbox opens the same ActionCard, so the rules are the same in both places."],
+    [["approvalcard","bff","plgclient","plgapi"], "4. The decision", "Approve, edit (shown as a diff) or reject with a reason posts to /api/threads/{id}/resume, which streams back like a question."],
+    [["plgapi","graph","stores"], "5. Carried out", "plg-api re-checks the decision; execute_action writes the letter to the Outbox and one audit entry."],
+    [["approvalcard","approvals","shellctx","appshell"], "6. The outcome", "The action_result event shows the outbox ID and version sent, and the sidebar's count goes down."],
+  ],
+  load: [
+    [["pages","serversettings"], "1. The server renders", "The root layout reads the plg_settings cookie copy and renders the theme and colour scheme on <html>, so the first paint is right even with JavaScript off."],
+    [["pages","session","plgclient","plgapi"], "2. Who is signed in", "The (shell) layout reads the plg_user cookie and asks plg-api /me. No officer: redirect to /sign-in."],
+    [["pages","appshell","settingsctx"], "3. The shell", "The page is wrapped in SettingsRoot and AppShell, then the screen itself (here, Ask)."],
+    [["appshell","sidebar","bff"], "4. The browser fills in", "Once hydrated, the shell fetches conversations, groups and pending approvals through the BFF."],
+    [["settingsctx","libsettings","bff","plgclient"], "5. The background check", "SettingsRoot asks /api/settings in case the officer changed something in another browser; the BFF rewrites the cookie copy for the next load."],
+  ],
+};
+const TOUR_NAMES = { ask: "Follow a question", approve: "Follow an approval", load: "Follow a page load" };
+
+const svgNS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(svgNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const bg = document.getElementById("bg"), edgesG = document.getElementById("edges"), nodesG = document.getElementById("nodes");
+const svg = document.getElementById("svg");
+
+// containers and row notes
+el("rect", {x: 20, y: 24, width: 990, height: 416, rx: 14, class: "container"}, bg);
+el("text", {x: 36, y: 46, class: "lane-label"}, bg).textContent = "In the browser (client components)";
+el("text", {x: 995, y: 46, class: "note", "text-anchor": "end"}, bg).textContent = "App shell, around every signed-in screen";
+el("text", {x: 995, y: 154, class: "note", "text-anchor": "end"}, bg).textContent = "Screens, one per page";
+el("text", {x: 995, y: 258, class: "note", "text-anchor": "end"}, bg).textContent = "Under an answer on the Ask screen";
+el("text", {x: 995, y: 362, class: "note", "text-anchor": "end"}, bg).textContent = "Shared client code";
+el("rect", {x: 20, y: 464, width: 990, height: 100, rx: 14, class: "container"}, bg);
+el("text", {x: 36, y: 486, class: "lane-label"}, bg).textContent = "Node server: pages and the BFF (holds the cookies and PLG_API_URL)";
+el("rect", {x: 20, y: 588, width: 990, height: 100, rx: 14, class: "container"}, bg);
+el("text", {x: 36, y: 610, class: "lane-label"}, bg).textContent = "Python backend";
+el("rect", {x: 1025, y: 24, width: 205, height: 664, rx: 14, class: "container"}, bg);
+el("text", {x: 1040, y: 46, class: "lane-label"}, bg).textContent = "Build, tests, tooling";
+
+const edgeEls = [];
+E.forEach(([a, b, dir, style]) => {
+  const [ax, ay, aw, ah] = N[a], [bx, by, bw, bh] = N[b];
+  let d;
+  if (dir === "h") { d = `M${ax+aw},${ay+ah/2} L${bx-2},${by+bh/2}`; }
+  else if (dir === "l") {
+    const y1 = ay+ah/2, y2 = by+bh/2;
+    d = Math.abs(y1 - y2) < 5 ? `M${ax},${y1} L${bx+bw+2},${y2}` : `M${ax},${y1} C${ax-90},${y1} ${bx+bw+90},${y2} ${bx+bw+2},${y2}`;
+  }
+  else if (dir === "u") { const x1 = ax+aw/2, y1 = ay, x2 = bx+bw/2, y2 = by+bh+2, m = (y1+y2)/2; d = `M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}`; }
+  else { const x1 = ax+aw/2, y1 = ay+ah, x2 = bx+bw/2, y2 = by-2, m = (y1+y2)/2; d = `M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}`; }
+  const p = el("path", {d, class: "edge" + (style ? " " + style : ""), "marker-end": "url(#arrow)"}, edgesG);
+  edgeEls.push({a, b, p});
+});
+
+const nodeEls = {};
+for (const id in N) {
+  const [x, y, w, h, g, t, s] = N[id];
+  const grp = el("g", {class: `node g-${g}`, tabindex: 0, role: "button", "aria-label": `${t}, ${s}`, "data-id": id}, nodesG);
+  el("rect", {x, y, width: w, height: h, rx: 9}, grp);
+  el("text", {x: x + w/2, y: y + h/2 - 3, class: "t", "text-anchor": "middle"}, grp).textContent = t;
+  el("text", {x: x + w/2, y: y + h/2 + 13, class: "s", "text-anchor": "middle"}, grp).textContent = s;
+  grp.addEventListener("click", () => focusNode(id));
+  grp.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focusNode(id); } });
+  nodeEls[id] = grp;
+}
+
+// Relationships that are real in the code but not drawn as arrows (to keep the picture readable).
+const RELATED = {
+  events: ["openapi","approvalcard","doccheck","approvals","vitest"],
+  openapi: ["plgapi","libsettings","ci"],
+  runclient: ["doccheck","sidebar","search"],
+  bff: ["approvals","library","memory","tasks","doccheck","settings","sidebar","search","sources","actions","signin","settingsctx"],
+  signin: ["pages","session","serversettings"],
+  serversettings: ["libsettings","settingsctx","session"],
+  sources: ["library","search"],
+  tokens: ["ask","settings","resultcards","appshell"],
+  libsettings: ["ask","settings"],
+  settings: ["settingsctx"],
+  shellctx: ["ask","approvalcard","approvals"],
+  search: ["approvals","memory","ask"],
+  doccheck: ["resultcards","draft"],
+  library: ["uploadsjs"],
+  checkbundle: ["plgclient","ci"],
+  vitest: ["recorder","ci","bff","ask"],
+  playwright: ["ci","pages"],
+  e2eserver: ["plgapi","graph"],
+  recorder: ["plgapi"],
+  injection: ["approvalcard"],
+};
+const REL = {};
+for (const a in RELATED) for (const b of RELATED[a]) { (REL[a] ||= new Set()).add(b); (REL[b] ||= new Set()).add(a); }
+
+let focused = null;
+function focusNode(id) {
+  if (focused === id) { clearAll(); return; }
+  tour = null; focused = id;
+  prev.disabled = next.disabled = true;
+  const into = [], outof = [], related = [...(REL[id] || [])];
+  const on = new Set([id, ...related]);
+  const active = [];
+  edgeEls.forEach(({a, b, p}) => {
+    const yes = a === id || b === id;
+    if (yes) { on.add(a); on.add(b); active.push(p); (a === id ? outof : into).push(a === id ? b : a); }
+  });
+  svg.classList.add("dim");
+  for (const n in nodeEls) nodeEls[n].classList.toggle("on", on.has(n));
+  edgeEls.forEach(({a, b, p}) => { const yes = a === id || b === id; p.classList.toggle("on", yes); p.setAttribute("marker-end", yes ? "url(#arrow-on)" : "url(#arrow)"); });
+  runDot(active);
+  lab.textContent = "Connections of " + N[id][5];
+  cap.textContent = "Highlighted: the box you picked, the arrows in and out of it, and the boxes it works with. Click it again, or Show everything, to see the whole map.";
+  select(id, {into, outof, related: related.filter(r => !into.includes(r) && !outof.includes(r))});
+}
+const panel = document.getElementById("panel");
+function esc(s) { return s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c])); }
+function select(id, links) {
+  Object.values(nodeEls).forEach(n => n.classList.remove("selected"));
+  nodeEls[id].classList.add("selected");
+  const [kicker, path, text, files, role] = INFO[id];
+  const title = N[id][5];
+  panel.innerHTML = `<div class="kicker">${esc(kicker)}</div><h2>${esc(title)}</h2><div class="path">${esc(path)}</div>` +
+    `<p>${esc(text)}</p>` + (files.length ? `<ul>${files.map(([f, d]) => `<li><b>${esc(f)}</b> ${esc(d)}</li>`).join("")}</ul>` : "") +
+    `<span class="role">Role: ${esc(role)}</span>` + (links ? linksHtml(links) : "");
+  panel.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => focusNode(b.dataset.go)));
+}
+function linksHtml({into, outof, related}) {
+  const row = (label, ids) => ids.length ? `<div class="links"><div class="kicker">${label}</div><div class="chips">${ids.map(i => `<button type="button" class="chip g-${N[i][4]}" data-go="${i}">${esc(N[i][5])}</button>`).join("")}</div></div>` : "";
+  return row("Comes from (arrows in)", into) + row("Goes to (arrows out)", outof) + row("Also works with", related);
+}
+
+// tours
+let tour = null, step = 0;
+const cap = document.getElementById("caption"), lab = document.getElementById("step-label");
+const prev = document.getElementById("prev"), next = document.getElementById("next");
+const dot = document.getElementById("dot");
+const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let anim = null;
+const OVERVIEW = cap.textContent;
+
+function highlight(ids) {
+  const on = new Set(ids);
+  svg.classList.add("dim");
+  for (const id in nodeEls) nodeEls[id].classList.toggle("on", on.has(id));
+  const active = [];
+  edgeEls.forEach(({a, b, p}) => { const yes = on.has(a) && on.has(b); p.classList.toggle("on", yes); p.setAttribute("marker-end", yes ? "url(#arrow-on)" : "url(#arrow)"); if (yes) active.push(p); });
+  runDot(active);
+}
+function runDot(paths) {
+  if (anim) cancelAnimationFrame(anim);
+  dot.setAttribute("opacity", 0);
+  if (reduce || !paths.length) return;
+  const start = performance.now(), dur = 1400;
+  const frame = t => {
+    const e = Math.max(0, t - start), k = (e % dur) / dur;
+    const p = paths[Math.floor(e / dur) % paths.length];
+    const L = p.getTotalLength(), pt = p.getPointAtLength(L * k);
+    dot.setAttribute("cx", pt.x); dot.setAttribute("cy", pt.y); dot.setAttribute("opacity", 0.9);
+    anim = requestAnimationFrame(frame);
+  };
+  anim = requestAnimationFrame(frame);
+}
+function show() {
+  const [ids, title, text] = TOURS[tour][step];
+  highlight(ids);
+  lab.textContent = TOUR_NAMES[tour] + ` · step ${step + 1} of ${TOURS[tour].length}`;
+  cap.textContent = `${title.replace(/^\d+\.\s*/, "")}: ${text}`;
+  prev.disabled = step === 0; next.disabled = step === TOURS[tour].length - 1;
+  select(ids[Math.min(1, ids.length - 1)]);
+}
+function startTour(name) { focused = null; tour = name; step = 0; show(); next.focus(); }
+document.getElementById("tour-ask").addEventListener("click", () => startTour("ask"));
+document.getElementById("tour-approve").addEventListener("click", () => startTour("approve"));
+document.getElementById("tour-load").addEventListener("click", () => startTour("load"));
+prev.addEventListener("click", () => { if (tour && step > 0) { step--; show(); } });
+next.addEventListener("click", () => { if (tour && step < TOURS[tour].length - 1) { step++; show(); } });
+function clearAll() {
+  focused = null; Object.values(nodeEls).forEach(n => n.classList.remove("selected"));
+  tour = null; svg.classList.remove("dim"); if (anim) cancelAnimationFrame(anim); dot.setAttribute("opacity", 0);
+  Object.values(nodeEls).forEach(n => n.classList.remove("on"));
+  edgeEls.forEach(({p}) => { p.classList.remove("on"); p.setAttribute("marker-end", "url(#arrow)"); });
+  lab.textContent = "Overview"; prev.disabled = next.disabled = true;
+  cap.textContent = OVERVIEW;
+}
+document.getElementById("reset").addEventListener("click", clearAll);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && focused) clearAll(); });
+</script>
+</body>
+</html>
